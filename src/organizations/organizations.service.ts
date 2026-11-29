@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -261,9 +262,32 @@ export class OrganizationsService {
       'remove',
     );
 
-    await this.prisma.tenantClient.member.delete({
-      where: { id: member.id },
-    });
+    const linkedEmployee = (await this.prisma.tenantClient.employee.findFirst({
+      where: { userId: member.userId },
+      select: { id: true, status: true },
+    })) as { id: string; status: string } | null;
+
+    if (linkedEmployee && linkedEmployee.status !== 'OFFBOARDED') {
+      throw new ConflictException(
+        'Cannot remove team access while this user is linked to an active employee profile. Offboard the employee first.',
+      );
+    }
+
+    if (linkedEmployee) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.employee.update({
+          where: { id: linkedEmployee.id },
+          data: { userId: null },
+        });
+        await tx.member.delete({
+          where: { id: member.id },
+        });
+      });
+    } else {
+      await this.prisma.tenantClient.member.delete({
+        where: { id: member.id },
+      });
+    }
 
     await this.authService.revokeUserSessionsForOrganization(
       member.userId,

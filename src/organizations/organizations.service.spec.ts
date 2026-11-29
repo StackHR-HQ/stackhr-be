@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { OrganizationsService } from './organizations.service';
 import { PrismaService } from '../database/prisma.service';
@@ -20,6 +24,15 @@ describe('OrganizationsService', () => {
       session: {
         groupBy: jest.fn().mockResolvedValue([]),
       },
+      employee: {
+        update: jest.fn().mockResolvedValue({}),
+      },
+      member: {
+        delete: jest.fn().mockResolvedValue({}),
+      },
+      $transaction: jest.fn((fn: (tx: any) => Promise<unknown>) =>
+        fn(prismaMock),
+      ),
       tenantClient: {
         member: {
           findMany: jest.fn(),
@@ -29,6 +42,7 @@ describe('OrganizationsService', () => {
         },
         employee: {
           findMany: jest.fn().mockResolvedValue([]),
+          findFirst: jest.fn().mockResolvedValue(null),
         },
       },
     };
@@ -293,6 +307,54 @@ describe('OrganizationsService', () => {
 
       const result = await service.removeMember(adminUser, 'mem-2');
       expect(result).toEqual({ success: true, removedMemberId: 'mem-2' });
+      expect(
+        authServiceMock.revokeUserSessionsForOrganization,
+      ).toHaveBeenCalledWith('user-2', 'org-1');
+    });
+
+    it('throws ConflictException when removing a member linked to an active employee', async () => {
+      prismaMock.tenantClient.member.findFirst.mockResolvedValue({
+        id: 'mem-2',
+        userId: 'user-2',
+        role: USER_ROLES.EMPLOYEE,
+      });
+      prismaMock.organization.findUnique.mockResolvedValue({
+        ownerId: 'owner-1',
+      });
+      prismaMock.tenantClient.employee.findFirst.mockResolvedValue({
+        id: 'emp-2',
+        status: 'ACTIVE',
+      });
+
+      await expect(service.removeMember(adminUser, 'mem-2')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prismaMock.tenantClient.member.delete).not.toHaveBeenCalled();
+    });
+
+    it('unlinks an OFFBOARDED employee and deletes membership in a transaction', async () => {
+      prismaMock.tenantClient.member.findFirst.mockResolvedValue({
+        id: 'mem-2',
+        userId: 'user-2',
+        role: USER_ROLES.EMPLOYEE,
+      });
+      prismaMock.organization.findUnique.mockResolvedValue({
+        ownerId: 'owner-1',
+      });
+      prismaMock.tenantClient.employee.findFirst.mockResolvedValue({
+        id: 'emp-2',
+        status: 'OFFBOARDED',
+      });
+
+      const result = await service.removeMember(adminUser, 'mem-2');
+      expect(result).toEqual({ success: true, removedMemberId: 'mem-2' });
+      expect(prismaMock.employee.update).toHaveBeenCalledWith({
+        where: { id: 'emp-2' },
+        data: { userId: null },
+      });
+      expect(prismaMock.member.delete).toHaveBeenCalledWith({
+        where: { id: 'mem-2' },
+      });
       expect(
         authServiceMock.revokeUserSessionsForOrganization,
       ).toHaveBeenCalledWith('user-2', 'org-1');
