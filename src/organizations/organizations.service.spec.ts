@@ -30,6 +30,9 @@ describe('OrganizationsService', () => {
       member: {
         delete: jest.fn().mockResolvedValue({}),
       },
+      auditEvent: {
+        create: jest.fn().mockResolvedValue({}),
+      },
       $transaction: jest.fn((fn: (tx: any) => Promise<unknown>) =>
         fn(prismaMock),
       ),

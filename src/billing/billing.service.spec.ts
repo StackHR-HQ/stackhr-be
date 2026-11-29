@@ -115,6 +115,7 @@ describe('BillingService', () => {
       const growth = plans.find((p) => p.code === 'GROWTH');
       expect(growth).toMatchObject({
         name: 'Growth',
+        isPopular: true,
         includedEmployees: 30,
         monthlyPrice: '20000.00',
         annualPrice: '216000.00',
@@ -127,6 +128,7 @@ describe('BillingService', () => {
       expect(enterprise).toEqual({
         code: 'ENTERPRISE',
         name: 'Enterprise',
+        isPopular: false,
         selfServe: false,
         contactSales: true,
         entitlements: expect.any(Object),

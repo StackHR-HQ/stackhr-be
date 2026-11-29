@@ -125,6 +125,7 @@ export class BillingService {
           return {
             code: plan.code,
             name: plan.name,
+            isPopular: false,
             selfServe: false,
             contactSales: true,
             entitlements: plan.entitlements,
@@ -133,6 +134,7 @@ export class BillingService {
         return {
           code: plan.code,
           name: plan.name,
+          isPopular: plan.code === 'GROWTH',
           includedEmployees: plan.includedEmployees,
           maxEmployees: plan.includedEmployees + plan.maxOverageEmployees,
           monthlyPrice: koboToBachsAmount(plan.monthlyFeeKobo),

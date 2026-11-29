@@ -188,7 +188,11 @@ export class AuthController {
     @Req() request: AuthenticatedRequest,
     @Param('id') sessionId: string,
   ) {
-    return this.authService.revokeUserSession(request.user!.id, sessionId);
+    return this.authService.revokeUserSession(
+      request.user!.id,
+      sessionId,
+      request.user!.organizationId,
+    );
   }
 
   @UseGuards(AuthGuard)
@@ -204,6 +208,7 @@ export class AuthController {
       {
         excludeCurrent: query.excludeCurrent,
         currentToken,
+        organizationId: request.user!.organizationId,
       },
     );
     if (!query.excludeCurrent) {

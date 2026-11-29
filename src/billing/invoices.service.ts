@@ -50,11 +50,28 @@ function invoiceNumber(now: Date): string {
   return `INV-${day}-${randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
+export function normalizeInvoiceLines(lines: unknown): unknown {
+  if (!Array.isArray(lines)) return lines;
+  return lines.map((line) => {
+    if (!line || typeof line !== 'object') return line;
+    const record = line as Record<string, unknown>;
+    return {
+      ...record,
+      ...(record.unitAmountKobo !== undefined
+        ? { unitAmountKobo: Number(record.unitAmountKobo) }
+        : {}),
+      ...(record.amountKobo !== undefined
+        ? { amountKobo: Number(record.amountKobo) }
+        : {}),
+    };
+  });
+}
+
 function serializeLines(lines: InvoiceLine[]) {
   return lines.map((l) => ({
     ...l,
-    unitAmountKobo: l.unitAmountKobo.toString(),
-    amountKobo: l.amountKobo.toString(),
+    unitAmountKobo: Number(l.unitAmountKobo),
+    amountKobo: Number(l.amountKobo),
   }));
 }
 
@@ -72,12 +89,16 @@ export class InvoicesService {
     });
   }
 
-  listForOrg(organizationId: string) {
-    return this.prisma.billingInvoice.findMany({
+  async listForOrg(organizationId: string) {
+    const invoices = await this.prisma.billingInvoice.findMany({
       where: { organizationId },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
+    return invoices.map((inv) => ({
+      ...inv,
+      lines: normalizeInvoiceLines(inv.lines),
+    }));
   }
 
   /** Void unpaid checkout-style invoices superseded by a newer request. */
@@ -359,7 +380,14 @@ export class InvoicesService {
   private async ensureCustomer(
     subscription: IssueInvoiceParams['subscription'],
   ): Promise<string> {
-    if (subscription.bachsCustomerId) return subscription.bachsCustomerId;
+    const isStaleMockCustomer =
+      Boolean(subscription.bachsCustomerId?.startsWith('cust_mock_')) &&
+      typeof this.bachs.isMockMode === 'function' &&
+      !this.bachs.isMockMode();
+
+    if (subscription.bachsCustomerId && !isStaleMockCustomer) {
+      return subscription.bachsCustomerId;
+    }
 
     const org = await this.prisma.organization.findUnique({
       where: { id: subscription.organizationId },

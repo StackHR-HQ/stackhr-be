@@ -275,9 +275,21 @@ describe('SubscriptionsService', () => {
         cancelAtPeriodEnd: true,
         effectiveAt: '2026-12-01T00:00:00.000Z',
       });
+      expect(prisma.billingInvoice.updateMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: 'org-1',
+          status: 'OPEN',
+          kind: { in: ['INITIAL', 'UPGRADE_PRORATION'] },
+        },
+        data: { status: 'VOID' },
+      });
       expect(prisma.subscription.update).toHaveBeenCalledWith({
         where: { id: 'sub-1' },
-        data: { cancelAtPeriodEnd: true },
+        data: {
+          cancelAtPeriodEnd: true,
+          pendingPlanCode: null,
+          pendingBillingCycle: null,
+        },
       });
     });
 

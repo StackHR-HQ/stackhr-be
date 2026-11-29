@@ -41,6 +41,9 @@ describe('PensionService', () => {
         findMany: jest.fn(),
         update: jest.fn(),
       },
+      auditEvent: {
+        create: jest.fn().mockResolvedValue({}),
+      },
     } as any;
 
     penCentralClient = {

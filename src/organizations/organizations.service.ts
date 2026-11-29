@@ -159,6 +159,18 @@ export class OrganizationsService {
       },
     });
 
+    await this.prisma.auditEvent.create({
+      data: {
+        organizationId,
+        actorUserId: user.id,
+        action: 'organization.updated',
+        targetType: 'organization',
+        targetId: organizationId,
+        description: `Updated organization settings (${Object.keys(dto).join(', ') || 'profile'})`,
+        changes: { ...dto },
+      },
+    });
+
     return organization;
   }
 
@@ -250,6 +262,21 @@ export class OrganizationsService {
     });
 
     this.authService.evictUserSessions(member.userId);
+    await this.prisma.auditEvent.create({
+      data: {
+        organizationId,
+        actorUserId: user.id,
+        action: 'member.role_updated',
+        targetType: 'member',
+        targetId: member.id,
+        description: `Changed role for ${updated.user?.name ?? member.userId} from ${member.role} to ${dto.role}`,
+        changes: {
+          userId: member.userId,
+          previousRole: member.role,
+          role: dto.role,
+        },
+      },
+    });
     return updated;
   }
 
@@ -293,6 +320,21 @@ export class OrganizationsService {
       member.userId,
       organizationId,
     );
+    await this.prisma.auditEvent.create({
+      data: {
+        organizationId,
+        actorUserId: user.id,
+        action: 'member.removed',
+        targetType: 'member',
+        targetId: member.id,
+        description: `Removed team member ${member.userId} (${member.role}) from organization`,
+        changes: {
+          userId: member.userId,
+          role: member.role,
+          unlinkedEmployeeId: linkedEmployee?.id ?? null,
+        },
+      },
+    });
     return { success: true, removedMemberId: member.id };
   }
 

@@ -1117,10 +1117,14 @@ export class AuthService implements OnModuleInit {
   /**
    * Revokes a single active session owned by the given user.
    */
-  async revokeUserSession(userId: string, sessionId: string) {
+  async revokeUserSession(
+    userId: string,
+    sessionId: string,
+    organizationId?: string | null,
+  ) {
     const session = await this.prisma.session.findFirst({
       where: { id: sessionId, userId, revokedAt: null },
-      select: { id: true },
+      select: { id: true, activeOrganizationId: true },
     });
 
     if (!session) {
@@ -1128,6 +1132,22 @@ export class AuthService implements OnModuleInit {
     }
 
     await this.revokeSessionById(session.id);
+
+    const auditOrgId = organizationId ?? session.activeOrganizationId;
+    if (auditOrgId) {
+      await this.prisma.auditEvent.create({
+        data: {
+          organizationId: auditOrgId,
+          actorUserId: userId,
+          action: 'session.revoked',
+          targetType: 'session',
+          targetId: session.id,
+          description: 'Signed out an active session',
+          changes: { sessionId: session.id },
+        },
+      });
+    }
+
     return { success: true, revokedSessionId: session.id };
   }
 
@@ -1136,13 +1156,18 @@ export class AuthService implements OnModuleInit {
    */
   async revokeAllUserSessions(
     userId: string,
-    options?: { excludeCurrent?: boolean; currentToken?: string | null },
+    options?: {
+      excludeCurrent?: boolean;
+      currentToken?: string | null;
+      organizationId?: string | null;
+    },
   ) {
     const currentTokenHash =
       options?.excludeCurrent && options?.currentToken
         ? this.hashToken(options.currentToken)
         : null;
 
+    let revokedCount: number;
     if (currentTokenHash) {
       const result = await this.prisma.session.updateMany({
         where: {
@@ -1159,15 +1184,36 @@ export class AuthService implements OnModuleInit {
         }
       }
 
-      return { success: true, revokedCount: result.count };
+      revokedCount = result.count;
+    } else {
+      const result = await this.prisma.session.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      this.evictUserSessions(userId);
+      revokedCount = result.count;
     }
 
-    const result = await this.prisma.session.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    this.evictUserSessions(userId);
-    return { success: true, revokedCount: result.count };
+    if (options?.organizationId) {
+      await this.prisma.auditEvent.create({
+        data: {
+          organizationId: options.organizationId,
+          actorUserId: userId,
+          action: 'session.revoked_all',
+          targetType: 'session',
+          targetId: userId,
+          description: options.excludeCurrent
+            ? `Signed out ${revokedCount} other active session(s)`
+            : `Signed out all ${revokedCount} active session(s)`,
+          changes: {
+            excludeCurrent: Boolean(options.excludeCurrent),
+            revokedCount,
+          },
+        },
+      });
+    }
+
+    return { success: true, revokedCount };
   }
 
   /**

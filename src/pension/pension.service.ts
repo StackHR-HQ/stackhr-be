@@ -441,6 +441,18 @@ export class PensionService {
       data: updateData,
     });
 
+    await this.prisma.auditEvent.create({
+      data: {
+        organizationId: orgId,
+        actorUserId: user.id,
+        action: 'pension.rates_updated',
+        targetType: 'organization',
+        targetId: orgId,
+        description: 'Updated organization pension rates/basis configuration',
+        changes: updateData,
+      },
+    });
+
     return {
       message: 'Pension rates updated successfully',
       effectiveRates: {
