@@ -11,7 +11,24 @@ export type TenantClient = Prisma.TransactionClient;
  */
 @Injectable()
 export class TenantPrismaService {
+  private hasAppRole: boolean | null = null;
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private async supportsAppRole(client: TenantClient): Promise<boolean> {
+    if (this.hasAppRole !== null) {
+      return this.hasAppRole;
+    }
+    try {
+      const rows = await client.$queryRaw<Array<{ exists: boolean }>>`
+        SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname = 'stackhr_app') AS exists
+      `;
+      this.hasAppRole = Boolean(rows[0]?.exists);
+    } catch {
+      this.hasAppRole = false;
+    }
+    return this.hasAppRole;
+  }
 
   run<T>(
     organizationId: string,
@@ -19,11 +36,20 @@ export class TenantPrismaService {
   ): Promise<T> {
     return runWithTenantContext({ organizationId }, () => {
       return this.prisma.$transaction(async (client) => {
-        try {
-          await client.$executeRaw`SELECT set_config('app.org_id', ${organizationId}, true)`;
-          await client.$executeRawUnsafe('SET LOCAL ROLE stackhr_app');
-        } catch {
-          // Fallback gracefully if RLS role is not configured in database
+        await client.$executeRaw`SELECT set_config('app.org_id', ${organizationId}, true)`;
+        if (await this.supportsAppRole(client)) {
+          await client.$executeRawUnsafe('SAVEPOINT stackhr_app_role_sp');
+          try {
+            await client.$executeRawUnsafe('SET LOCAL ROLE stackhr_app');
+            await client.$executeRawUnsafe(
+              'RELEASE SAVEPOINT stackhr_app_role_sp',
+            );
+          } catch {
+            await client.$executeRawUnsafe(
+              'ROLLBACK TO SAVEPOINT stackhr_app_role_sp',
+            );
+            this.hasAppRole = false;
+          }
         }
         return work(client);
       });
