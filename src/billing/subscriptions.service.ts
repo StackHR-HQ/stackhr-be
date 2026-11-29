@@ -182,6 +182,10 @@ export class SubscriptionsService {
     this.assertFits(target, seats);
 
     if (target.sortOrder < current.sortOrder) {
+      await this.invoices.voidAbandoned(organizationId, [
+        'INITIAL',
+        'UPGRADE_PRORATION',
+      ]);
       await this.prisma.subscription.update({
         where: { id: sub.id },
         data: {
@@ -267,9 +271,17 @@ export class SubscriptionsService {
     if (!sub || sub.status === 'FREE') {
       throw new BadRequestException('There is no paid subscription to cancel');
     }
+    await this.invoices.voidAbandoned(organizationId, [
+      'INITIAL',
+      'UPGRADE_PRORATION',
+    ]);
     await this.prisma.subscription.update({
       where: { id: sub.id },
-      data: { cancelAtPeriodEnd: true },
+      data: {
+        cancelAtPeriodEnd: true,
+        pendingPlanCode: null,
+        pendingBillingCycle: null,
+      },
     });
     return {
       cancelAtPeriodEnd: true,

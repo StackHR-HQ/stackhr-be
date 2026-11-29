@@ -15,6 +15,7 @@ describe('SubscriptionsService', () => {
   let service: SubscriptionsService;
   let prisma: ReturnType<typeof createPrismaMock>;
   let bachs: {
+    isMockMode: jest.Mock;
     createCustomer: jest.Mock;
     createCheckoutSession: jest.Mock;
   };
@@ -23,6 +24,7 @@ describe('SubscriptionsService', () => {
     jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate'] });
     prisma = createPrismaMock();
     bachs = {
+      isMockMode: jest.fn().mockReturnValue(true),
       createCustomer: jest.fn().mockResolvedValue({ customerId: 'cust_new' }),
       createCheckoutSession: jest.fn().mockResolvedValue({
         checkoutId: 'chk_1',
@@ -275,9 +277,21 @@ describe('SubscriptionsService', () => {
         cancelAtPeriodEnd: true,
         effectiveAt: '2026-12-01T00:00:00.000Z',
       });
+      expect(prisma.billingInvoice.updateMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: 'org-1',
+          status: 'OPEN',
+          kind: { in: ['INITIAL', 'UPGRADE_PRORATION'] },
+        },
+        data: { status: 'VOID' },
+      });
       expect(prisma.subscription.update).toHaveBeenCalledWith({
         where: { id: 'sub-1' },
-        data: { cancelAtPeriodEnd: true },
+        data: {
+          cancelAtPeriodEnd: true,
+          pendingPlanCode: null,
+          pendingBillingCycle: null,
+        },
       });
     });
 

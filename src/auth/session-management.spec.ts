@@ -21,6 +21,9 @@ describe('AuthService session management', () => {
         update: jest.fn(),
         updateMany: jest.fn(),
       },
+      auditEvent: {
+        create: jest.fn().mockResolvedValue({}),
+      },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -91,6 +94,40 @@ describe('AuthService session management', () => {
         token: { not: hashToken(currentRaw) },
       },
       data: { revokedAt: expect.any(Date) },
+    });
+  });
+
+  it('writes best-effort AuditEvents when revoking single or all sessions with organizationId', async () => {
+    prismaMock.session.findFirst.mockResolvedValue({
+      id: 'sess-1',
+      activeOrganizationId: 'org-1',
+    });
+    prismaMock.session.findUnique.mockResolvedValue({
+      id: 'sess-1',
+      userId: 'user-1',
+      token: 'hashed',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    prismaMock.session.updateMany.mockResolvedValue({ count: 3 });
+
+    await service.revokeUserSession('user-1', 'sess-1', 'org-1');
+    expect(prismaMock.auditEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        organizationId: 'org-1',
+        action: 'session.revoked',
+        targetId: 'sess-1',
+      }),
+    });
+
+    await service.revokeAllUserSessions('user-1', {
+      excludeCurrent: false,
+      organizationId: 'org-1',
+    });
+    expect(prismaMock.auditEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        organizationId: 'org-1',
+        action: 'session.revoked_all',
+      }),
     });
   });
 });

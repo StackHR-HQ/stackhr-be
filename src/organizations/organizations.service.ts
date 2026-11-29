@@ -3,9 +3,11 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import type { Prisma } from '../../generated/prisma/client';
 import {
   ORG_ROLE_CATALOG,
   USER_ROLES,
@@ -43,14 +45,43 @@ interface EditableMemberRow {
   id: string;
   userId: string;
   role: string;
+  user?: {
+    name?: string | null;
+    email?: string | null;
+  } | null;
 }
 
 @Injectable()
 export class OrganizationsService {
+  private readonly logger = new Logger(OrganizationsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
   ) {}
+
+  private async recordAuditEvent(data: {
+    organizationId: string;
+    actorUserId: string;
+    action: string;
+    targetType: string;
+    targetId: string;
+    description: string;
+    changes: Record<string, unknown>;
+  }) {
+    await this.prisma.auditEvent
+      .create({
+        data: {
+          ...data,
+          changes: data.changes as Prisma.InputJsonValue,
+        },
+      })
+      .catch((err: unknown) => {
+        this.logger.error(
+          `Failed to write ${data.action} audit event: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+  }
 
   private requireBusinessOrgId(user: AuthenticatedUser): string {
     if (user.userType !== USER_TYPES.BUSINESS || !user.organizationId) {
@@ -71,6 +102,7 @@ export class OrganizationsService {
     const [member, organization] = await Promise.all([
       this.prisma.tenantClient.member.findFirst({
         where: { id: memberId },
+        include: { user: { select: { name: true, email: true } } },
       }) as Promise<EditableMemberRow | null>,
       this.prisma.organization.findUnique({
         where: { id: organizationId },
@@ -146,6 +178,10 @@ export class OrganizationsService {
       );
     }
 
+    const existing = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+    });
+
     const organization = await this.prisma.organization.update({
       where: { id: organizationId },
       data: {
@@ -157,6 +193,25 @@ export class OrganizationsService {
               : null
             : undefined,
       },
+    });
+
+    const changedKeys = Object.keys(dto);
+    const before: Record<string, unknown> = {};
+    if (existing) {
+      const existingRecord = existing as Record<string, unknown>;
+      for (const key of changedKeys) {
+        before[key] = existingRecord[key] ?? null;
+      }
+    }
+
+    await this.recordAuditEvent({
+      organizationId,
+      actorUserId: user.id,
+      action: 'organization.updated',
+      targetType: 'organization',
+      targetId: organizationId,
+      description: `Updated organization settings (${changedKeys.join(', ') || 'profile'})`,
+      changes: { before, after: { ...dto } },
     });
 
     return organization;
@@ -250,6 +305,19 @@ export class OrganizationsService {
     });
 
     this.authService.evictUserSessions(member.userId);
+    await this.recordAuditEvent({
+      organizationId,
+      actorUserId: user.id,
+      action: 'member.role_updated',
+      targetType: 'member',
+      targetId: member.id,
+      description: `Changed role for ${updated.user?.name ?? member.user?.name ?? member.userId} from ${member.role} to ${dto.role}`,
+      changes: {
+        userId: member.userId,
+        previousRole: member.role,
+        role: dto.role,
+      },
+    });
     return updated;
   }
 
@@ -293,6 +361,21 @@ export class OrganizationsService {
       member.userId,
       organizationId,
     );
+    const memberLabel =
+      member.user?.name ?? member.user?.email ?? member.userId;
+    await this.recordAuditEvent({
+      organizationId,
+      actorUserId: user.id,
+      action: 'member.removed',
+      targetType: 'member',
+      targetId: member.id,
+      description: `Removed team member ${memberLabel} (${member.role}) from organization`,
+      changes: {
+        userId: member.userId,
+        role: member.role,
+        unlinkedEmployeeId: linkedEmployee?.id ?? null,
+      },
+    });
     return { success: true, removedMemberId: member.id };
   }
 

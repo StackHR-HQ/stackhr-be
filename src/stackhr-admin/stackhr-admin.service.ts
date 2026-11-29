@@ -17,6 +17,7 @@ import {
   FREE_PLAN_CODE,
   addCycle,
 } from '../billing/billing-catalog';
+import { normalizeInvoiceLines } from '../billing/invoices.service';
 import type {
   CreateAdminUserDto,
   CreateAnnouncementDto,
@@ -182,8 +183,11 @@ export class StackhrAdminService {
     @Optional() private readonly authService?: AuthService,
   ) {}
 
-  async getDashboard() {
+  async getDashboard(filters?: { page?: number; limit?: number }) {
     const completedStatuses = ['PAID', 'RECONCILED', 'COMPLETED', 'PROCESSING'];
+    const activityPage = parsePositiveInt(filters?.page, 1, 10000);
+    const activityLimit = parsePositiveInt(filters?.limit, 15, 100);
+    const activitySkip = (activityPage - 1) * activityLimit;
 
     const [
       organizations,
@@ -194,6 +198,7 @@ export class StackhrAdminService {
       waitlistCount,
       depositAggregate,
       recentAuditEvents,
+      recentActivityTotal,
       dlqCount,
     ] = await Promise.all([
       this.prisma.organization.findMany({
@@ -259,12 +264,14 @@ export class StackhrAdminService {
               },
             })),
       this.prisma.auditEvent.findMany({
-        take: 15,
+        skip: activitySkip,
+        take: activityLimit,
         orderBy: { createdAt: 'desc' },
         include: {
           organization: { select: { id: true, name: true, slug: true } },
         },
       }),
+      this.prisma.auditEvent.count(),
       this.outboxService
         ? this.outboxService.getDlqCount().catch(() => 0)
         : Promise.resolve(0),
@@ -357,6 +364,12 @@ export class StackhrAdminService {
         organizationName: ev.organization?.name ?? null,
         createdAt: ev.createdAt,
       })),
+      recentActivityPagination: {
+        total: recentActivityTotal,
+        page: activityPage,
+        limit: activityLimit,
+        totalPages: Math.ceil(recentActivityTotal / activityLimit),
+      },
       alerts,
     };
   }
@@ -1134,6 +1147,9 @@ export class StackhrAdminService {
         billingCycle,
         employeeSeats,
         includedEmployees,
+        overageRateMajor: Number(overageRateKobo / 100n),
+        maxOverageEmployees:
+          sub?.maxOverageEmployees ?? (plan as any)?.maxOverageEmployees ?? 0,
         baseFeeMajor: Number(baseFeeKobo / 100n),
         monthlyAmountMajor,
         currency: org.currency ?? 'NGN',
@@ -1532,7 +1548,7 @@ export class StackhrAdminService {
         paidAt: inv.paidAt,
         periodStart: inv.periodStart,
         periodEnd: inv.periodEnd,
-        lines: inv.lines,
+        lines: normalizeInvoiceLines(inv.lines),
         bachsCheckoutUrl: inv.bachsCheckoutUrl,
         createdAt: inv.createdAt,
       })),
@@ -1567,7 +1583,7 @@ export class StackhrAdminService {
       paidAt: inv.paidAt,
       periodStart: inv.periodStart,
       periodEnd: inv.periodEnd,
-      lines: inv.lines,
+      lines: normalizeInvoiceLines(inv.lines),
       bachsCheckoutUrl: inv.bachsCheckoutUrl,
       subscription: {
         id: inv.subscription.id,
@@ -1891,6 +1907,8 @@ export class StackhrAdminService {
     role?: string;
     banned?: string;
     search?: string;
+    page?: number;
+    limit?: number;
   }) {
     const where: Record<string, any> = {};
     if (filters.userType) where.userType = filters.userType.toUpperCase();
@@ -1905,21 +1923,33 @@ export class StackhrAdminService {
       ];
     }
 
-    const users = await this.prisma.user.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        memberships: {
-          include: {
-            organization: { select: { id: true, name: true, slug: true } },
+    const page = parsePositiveInt(filters.page, 1, 10000);
+    const limit = parsePositiveInt(filters.limit, 50, 200);
+    const skip = (page - 1) * limit;
+
+    const [total, users] = await Promise.all([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          memberships: {
+            include: {
+              organization: { select: { id: true, name: true, slug: true } },
+            },
           },
+          _count: { select: { sessions: true } },
         },
-        _count: { select: { sessions: true } },
-      },
-    });
+      }),
+    ]);
 
     return {
-      total: users.length,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
       users: users.map((u) => ({
         id: u.id,
         name: u.name,
@@ -2155,26 +2185,35 @@ export class StackhrAdminService {
     };
   }
 
-  async listSessions(limit = 50) {
+  async listSessions(limit = 50, page = 1) {
+    const safePage = parsePositiveInt(page, 1, 10000);
     const safeLimit = parsePositiveInt(limit, 50, 200);
-    const sessions = await this.prisma.session.findMany({
-      take: safeLimit,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            userType: true,
-            role: true,
+    const skip = (safePage - 1) * safeLimit;
+    const [total, sessions] = await Promise.all([
+      this.prisma.session.count(),
+      this.prisma.session.findMany({
+        skip,
+        take: safeLimit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              userType: true,
+              role: true,
+            },
           },
         },
-      },
-    });
+      }),
+    ]);
 
     return {
-      total: sessions.length,
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.ceil(total / safeLimit),
       sessions: sessions.map((s) => ({
         id: s.id,
         userId: s.userId,
@@ -2223,6 +2262,7 @@ export class StackhrAdminService {
     targetType?: string;
     actorUserId?: string;
     search?: string;
+    page?: number;
     limit?: number;
   }) {
     const where: Record<string, any> = {};
@@ -2238,11 +2278,14 @@ export class StackhrAdminService {
       ];
     }
 
+    const page = parsePositiveInt(filters.page, 1, 10000);
     const limit = parsePositiveInt(filters.limit, 50, 200);
+    const skip = (page - 1) * limit;
     const [total, events] = await Promise.all([
       this.prisma.auditEvent.count({ where }),
       this.prisma.auditEvent.findMany({
         where,
+        skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
@@ -2253,6 +2296,9 @@ export class StackhrAdminService {
 
     return {
       total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
       events,
     };
   }
@@ -2492,6 +2538,7 @@ export class StackhrAdminService {
     category?: string;
     scope?: string;
     search?: string;
+    page?: number;
     limit?: number;
   }) {
     const where: Record<string, any> = {};
@@ -2505,11 +2552,14 @@ export class StackhrAdminService {
       ];
     }
 
+    const page = parsePositiveInt(filters.page, 1, 10000);
     const limit = parsePositiveInt(filters.limit, 50, 200);
+    const skip = (page - 1) * limit;
     const [total, documents] = await Promise.all([
       this.prisma.document.count({ where }),
       this.prisma.document.findMany({
         where,
+        skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
@@ -2521,6 +2571,9 @@ export class StackhrAdminService {
 
     return {
       total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
       documents: documents.map((doc) => ({
         ...doc,
         downloadUrl: `/v1/api/people/documents/${doc.id}/download`,

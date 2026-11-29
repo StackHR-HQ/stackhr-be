@@ -48,8 +48,11 @@ export class StackhrAdminController {
   }
 
   @Get('dashboard')
-  getDashboard() {
-    return this.adminService!.getDashboard();
+  getDashboard(@Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.adminService!.getDashboard({
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   @Get('businesses')
@@ -325,8 +328,17 @@ export class StackhrAdminController {
     @Query('role') role?: string,
     @Query('banned') banned?: string,
     @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.adminService!.listUsers({ userType, role, banned, search });
+    return this.adminService!.listUsers({
+      userType,
+      role,
+      banned,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   @Post('users')
@@ -354,8 +366,11 @@ export class StackhrAdminController {
   }
 
   @Get(['sessions', 'login-activity'])
-  listSessions(@Query('limit') limit?: string) {
-    return this.adminService!.listSessions(limit ? Number(limit) : 50);
+  listSessions(@Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.adminService!.listSessions(
+      limit ? Number(limit) : 50,
+      page ? Number(page) : 1,
+    );
   }
 
   @Delete('sessions/:id')
@@ -374,6 +389,7 @@ export class StackhrAdminController {
     @Query('targetType') targetType?: string,
     @Query('actorUserId') actorUserId?: string,
     @Query('search') search?: string,
+    @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
     return this.adminService!.listAuditLogs({
@@ -382,6 +398,7 @@ export class StackhrAdminController {
       targetType,
       actorUserId,
       search,
+      page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 50,
     });
   }
@@ -440,6 +457,7 @@ export class StackhrAdminController {
     @Query('category') category?: string,
     @Query('scope') scope?: string,
     @Query('search') search?: string,
+    @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
     return this.adminService!.listDocuments({
@@ -447,6 +465,7 @@ export class StackhrAdminController {
       category,
       scope,
       search,
+      page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 50,
     });
   }

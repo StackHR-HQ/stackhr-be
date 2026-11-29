@@ -3,6 +3,7 @@ import { MONTHS_IN_CYCLE } from './domain/pricing';
 import type { Entitlements } from './domain/entitlements';
 
 export const FREE_PLAN_CODE = 'FREE';
+export const POPULAR_PLAN_CODE = 'GROWTH';
 
 /** Employee statuses that occupy a seat for cap purposes. */
 export const SEAT_HOLDING_STATUSES = [
