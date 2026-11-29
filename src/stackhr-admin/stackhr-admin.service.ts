@@ -271,9 +271,7 @@ export class StackhrAdminService {
           organization: { select: { id: true, name: true, slug: true } },
         },
       }),
-      typeof this.prisma.auditEvent.count === 'function'
-        ? this.prisma.auditEvent.count()
-        : Promise.resolve(0),
+      this.prisma.auditEvent.count(),
       this.outboxService
         ? this.outboxService.getDlqCount().catch(() => 0)
         : Promise.resolve(0),
@@ -367,12 +365,10 @@ export class StackhrAdminService {
         createdAt: ev.createdAt,
       })),
       recentActivityPagination: {
-        total: recentActivityTotal || recentAuditEvents.length,
+        total: recentActivityTotal,
         page: activityPage,
         limit: activityLimit,
-        totalPages: Math.ceil(
-          (recentActivityTotal || recentAuditEvents.length) / activityLimit,
-        ),
+        totalPages: Math.ceil(recentActivityTotal / activityLimit),
       },
       alerts,
     };
@@ -1932,9 +1928,7 @@ export class StackhrAdminService {
     const skip = (page - 1) * limit;
 
     const [total, users] = await Promise.all([
-      typeof this.prisma.user.count === 'function'
-        ? this.prisma.user.count({ where })
-        : Promise.resolve(-1),
+      this.prisma.user.count({ where }),
       this.prisma.user.findMany({
         where,
         skip,
@@ -1951,13 +1945,11 @@ export class StackhrAdminService {
       }),
     ]);
 
-    const effectiveTotal = total >= 0 ? total : users.length;
-
     return {
-      total: effectiveTotal,
+      total,
       page,
       limit,
-      totalPages: Math.ceil(effectiveTotal / limit),
+      totalPages: Math.ceil(total / limit),
       users: users.map((u) => ({
         id: u.id,
         name: u.name,
@@ -2198,9 +2190,7 @@ export class StackhrAdminService {
     const safeLimit = parsePositiveInt(limit, 50, 200);
     const skip = (safePage - 1) * safeLimit;
     const [total, sessions] = await Promise.all([
-      typeof this.prisma.session.count === 'function'
-        ? this.prisma.session.count()
-        : Promise.resolve(-1),
+      this.prisma.session.count(),
       this.prisma.session.findMany({
         skip,
         take: safeLimit,
@@ -2219,13 +2209,11 @@ export class StackhrAdminService {
       }),
     ]);
 
-    const effectiveTotal = total >= 0 ? total : sessions.length;
-
     return {
-      total: effectiveTotal,
+      total,
       page: safePage,
       limit: safeLimit,
-      totalPages: Math.ceil(effectiveTotal / safeLimit),
+      totalPages: Math.ceil(total / safeLimit),
       sessions: sessions.map((s) => ({
         id: s.id,
         userId: s.userId,

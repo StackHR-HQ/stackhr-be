@@ -15,6 +15,7 @@ describe('SubscriptionsService', () => {
   let service: SubscriptionsService;
   let prisma: ReturnType<typeof createPrismaMock>;
   let bachs: {
+    isMockMode: jest.Mock;
     createCustomer: jest.Mock;
     createCheckoutSession: jest.Mock;
   };
@@ -23,6 +24,7 @@ describe('SubscriptionsService', () => {
     jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate'] });
     prisma = createPrismaMock();
     bachs = {
+      isMockMode: jest.fn().mockReturnValue(true),
       createCustomer: jest.fn().mockResolvedValue({ customerId: 'cust_new' }),
       createCheckoutSession: jest.fn().mockResolvedValue({
         checkoutId: 'chk_1',

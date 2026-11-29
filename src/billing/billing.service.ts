@@ -8,6 +8,7 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import {
   BILLABLE_STATUSES,
   FREE_PLAN_CODE,
+  POPULAR_PLAN_CODE,
   SEAT_HOLDING_STATUSES,
   asEntitlements,
 } from './billing-catalog';
@@ -134,7 +135,7 @@ export class BillingService {
         return {
           code: plan.code,
           name: plan.name,
-          isPopular: plan.code === 'GROWTH',
+          isPopular: plan.code === POPULAR_PLAN_CODE,
           includedEmployees: plan.includedEmployees,
           maxEmployees: plan.includedEmployees + plan.maxOverageEmployees,
           monthlyPrice: koboToBachsAmount(plan.monthlyFeeKobo),

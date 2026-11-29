@@ -111,6 +111,7 @@ describe('StackhrAdminService', () => {
       session: {
         findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -129,6 +130,7 @@ describe('StackhrAdminService', () => {
       user: {
         findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
         create: jest.fn(),
         update: jest.fn(),
       },
@@ -525,5 +527,44 @@ describe('StackhrAdminService', () => {
         data: { status: 'VOID' },
       }),
     );
+  });
+
+  it('paginates users, sessions, audit-logs, and documents with skip/take and totalPages', async () => {
+    prismaMock.user.count.mockResolvedValue(25);
+    prismaMock.session.count.mockResolvedValue(30);
+    prismaMock.auditEvent.count.mockResolvedValue(42);
+
+    const usersRes = await service.listUsers({ page: 2, limit: 10 });
+    expect(prismaMock.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skip: 10, take: 10 }),
+    );
+    expect(usersRes).toMatchObject({
+      total: 25,
+      page: 2,
+      limit: 10,
+      totalPages: 3,
+    });
+
+    const sessionsRes = await service.listSessions(10, 3);
+    expect(prismaMock.session.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skip: 20, take: 10 }),
+    );
+    expect(sessionsRes).toMatchObject({
+      total: 30,
+      page: 3,
+      limit: 10,
+      totalPages: 3,
+    });
+
+    const auditRes = await service.listAuditLogs({ page: 2, limit: 20 });
+    expect(prismaMock.auditEvent.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skip: 20, take: 20 }),
+    );
+    expect(auditRes).toMatchObject({
+      total: 42,
+      page: 2,
+      limit: 20,
+      totalPages: 3,
+    });
   });
 });

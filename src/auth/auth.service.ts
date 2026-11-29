@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleInit,
   UnauthorizedException,
@@ -77,6 +78,7 @@ interface SessionCacheEntry {
 
 @Injectable()
 export class AuthService implements OnModuleInit {
+  private readonly logger = new Logger(AuthService.name);
   private readonly sessionCache = new Map<string, SessionCacheEntry>();
 
   constructor(
@@ -1135,17 +1137,23 @@ export class AuthService implements OnModuleInit {
 
     const auditOrgId = organizationId ?? session.activeOrganizationId;
     if (auditOrgId) {
-      await this.prisma.auditEvent.create({
-        data: {
-          organizationId: auditOrgId,
-          actorUserId: userId,
-          action: 'session.revoked',
-          targetType: 'session',
-          targetId: session.id,
-          description: 'Signed out an active session',
-          changes: { sessionId: session.id },
-        },
-      });
+      await this.prisma.auditEvent
+        .create({
+          data: {
+            organizationId: auditOrgId,
+            actorUserId: userId,
+            action: 'session.revoked',
+            targetType: 'session',
+            targetId: session.id,
+            description: 'Signed out an active session',
+            changes: { sessionId: session.id },
+          },
+        })
+        .catch((err: unknown) => {
+          this.logger.error(
+            `Failed to write session.revoked audit event: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        });
     }
 
     return { success: true, revokedSessionId: session.id };
@@ -1195,22 +1203,28 @@ export class AuthService implements OnModuleInit {
     }
 
     if (options?.organizationId) {
-      await this.prisma.auditEvent.create({
-        data: {
-          organizationId: options.organizationId,
-          actorUserId: userId,
-          action: 'session.revoked_all',
-          targetType: 'session',
-          targetId: userId,
-          description: options.excludeCurrent
-            ? `Signed out ${revokedCount} other active session(s)`
-            : `Signed out all ${revokedCount} active session(s)`,
-          changes: {
-            excludeCurrent: Boolean(options.excludeCurrent),
-            revokedCount,
+      await this.prisma.auditEvent
+        .create({
+          data: {
+            organizationId: options.organizationId,
+            actorUserId: userId,
+            action: 'session.revoked_all',
+            targetType: 'session',
+            targetId: userId,
+            description: options.excludeCurrent
+              ? `Signed out ${revokedCount} other active session(s)`
+              : `Signed out all ${revokedCount} active session(s)`,
+            changes: {
+              excludeCurrent: Boolean(options.excludeCurrent),
+              revokedCount,
+            },
           },
-        },
-      });
+        })
+        .catch((err: unknown) => {
+          this.logger.error(
+            `Failed to write session.revoked_all audit event: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        });
     }
 
     return { success: true, revokedCount };

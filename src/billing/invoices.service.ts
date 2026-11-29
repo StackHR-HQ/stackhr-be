@@ -382,7 +382,6 @@ export class InvoicesService {
   ): Promise<string> {
     const isStaleMockCustomer =
       Boolean(subscription.bachsCustomerId?.startsWith('cust_mock_')) &&
-      typeof this.bachs.isMockMode === 'function' &&
       !this.bachs.isMockMode();
 
     if (subscription.bachsCustomerId && !isStaleMockCustomer) {

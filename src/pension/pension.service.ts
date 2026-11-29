@@ -6,6 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import type { Prisma } from '../../generated/prisma/client';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { PenCentralClient } from './pencentral.client';
 import {
@@ -436,22 +437,45 @@ export class PensionService {
         : null;
     }
 
+    const existingOrg = await this.prisma.organization.findUnique({
+      where: { id: orgId },
+      select: {
+        pensionEmployeeRateOverride: true,
+        pensionEmployerRateOverride: true,
+        pensionBasisOverride: true,
+      },
+    });
+
     const org = await this.prisma.organization.update({
       where: { id: orgId },
       data: updateData,
     });
 
-    await this.prisma.auditEvent.create({
-      data: {
-        organizationId: orgId,
-        actorUserId: user.id,
-        action: 'pension.rates_updated',
-        targetType: 'organization',
-        targetId: orgId,
-        description: 'Updated organization pension rates/basis configuration',
-        changes: updateData,
-      },
-    });
+    const before: Record<string, unknown> = {};
+    if (existingOrg) {
+      const existingRecord = existingOrg as Record<string, unknown>;
+      for (const key of Object.keys(updateData)) {
+        before[key] = existingRecord[key] ?? null;
+      }
+    }
+
+    await this.prisma.auditEvent
+      .create({
+        data: {
+          organizationId: orgId,
+          actorUserId: user.id,
+          action: 'pension.rates_updated',
+          targetType: 'organization',
+          targetId: orgId,
+          description: 'Updated organization pension rates/basis configuration',
+          changes: { before, after: updateData } as Prisma.InputJsonValue,
+        },
+      })
+      .catch((err: unknown) => {
+        this.logger.error(
+          `Failed to write pension.rates_updated audit event: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
 
     return {
       message: 'Pension rates updated successfully',

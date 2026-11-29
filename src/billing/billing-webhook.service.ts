@@ -125,7 +125,42 @@ export class BillingWebhookService {
           lastFailureReason: null,
         },
       });
-      if (claimed.count === 0) return; // already applied by a concurrent delivery
+      if (claimed.count === 0) {
+        const latest = await tx.billingInvoice.findUnique({
+          where: { id: invoice.id },
+          select: { status: true },
+        });
+        if (latest?.status === 'VOID' || latest?.status === 'UNCOLLECTIBLE') {
+          const chargeId = data.payment_id ?? data.charge_id ?? null;
+          this.logger.error(
+            `Payment received for ${latest.status} invoice ${invoice.number} (${invoice.id}, org=${invoice.organizationId}, paidKobo=${paidKobo.toString()}, chargeId=${chargeId})`,
+          );
+          await tx.auditEvent
+            .create({
+              data: {
+                organizationId: invoice.organizationId,
+                actorUserId: 'system',
+                action: 'billing.payment_on_void_invoice',
+                targetType: 'billing_invoice',
+                targetId: invoice.id,
+                description: `Payment received on ${latest.status} invoice ${invoice.number} — manual refund or credit required`,
+                changes: {
+                  invoiceNumber: invoice.number,
+                  invoiceStatus: latest.status,
+                  paidKobo: Number(paidKobo),
+                  bachsChargeId: chargeId,
+                  checkoutId: data.checkout_id ?? null,
+                },
+              },
+            })
+            .catch((err: unknown) =>
+              this.logger.error(
+                `Failed to record billing.payment_on_void_invoice audit event: ${err instanceof Error ? err.message : String(err)}`,
+              ),
+            );
+        }
+        return;
+      }
 
       const sub = invoice.subscription;
       const next = transition(

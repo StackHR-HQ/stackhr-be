@@ -170,6 +170,7 @@ export function createPrismaMock() {
         Promise.resolve({ ...where, ...data }),
       ),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUnique: jest.fn().mockResolvedValue(null),
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
     },

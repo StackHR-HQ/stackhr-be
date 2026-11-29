@@ -240,4 +240,28 @@ describe('BillingWebhookService', () => {
       cancelAtPeriodEnd: false,
     });
   });
+
+  it('logs an error and records billing.payment_on_void_invoice when payment arrives for a VOID invoice', async () => {
+    const voidInvoice = starterInitialInvoice({
+      status: 'VOID',
+      kind: 'UPGRADE_PRORATION',
+      totalKobo: 500_000n,
+    });
+    prisma.billingInvoice.findFirst.mockResolvedValue(voidInvoice);
+    prisma.billingInvoice.updateMany.mockResolvedValue({ count: 0 });
+    prisma.billingInvoice.findUnique.mockResolvedValue({ status: 'VOID' });
+
+    await service.handle(
+      collectionEvent('collection.succeeded', { amount_paid: '5000.00' }),
+    );
+
+    expect(prisma.subscription.update).not.toHaveBeenCalled();
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        organizationId: voidInvoice.organizationId,
+        action: 'billing.payment_on_void_invoice',
+        targetId: voidInvoice.id,
+      }),
+    });
+  });
 });
