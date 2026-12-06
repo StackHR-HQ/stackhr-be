@@ -21,3 +21,4 @@ export class ListEmployeesQueryDto {
   @MaxLength(32)
   employmentStatus?: string;
 }
+

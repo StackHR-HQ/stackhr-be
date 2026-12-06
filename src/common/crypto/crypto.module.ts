@@ -15,3 +15,4 @@ import { KEY_PROVIDER } from './key-provider.interface';
   exports: [KEY_PROVIDER, FieldEncryptionService],
 })
 export class CryptoModule {}
+

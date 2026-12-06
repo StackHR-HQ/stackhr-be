@@ -16,3 +16,4 @@ export interface KeyProvider {
   getActiveKey(): EncryptionKey;
   getKeyById(keyId: string): EncryptionKey | undefined;
 }
+
