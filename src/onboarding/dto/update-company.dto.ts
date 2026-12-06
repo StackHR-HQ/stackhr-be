@@ -1,9 +1,16 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  ValidateIf,
+} from 'class-validator';
 
 export class UpdateCompanyDto {
+  @ValidateIf((o: UpdateCompanyDto) => !o.name)
   @IsString()
   @IsNotEmpty({ message: 'companyName is required' })
-  companyName!: string;
+  companyName?: string;
 
   @IsString()
   @IsNotEmpty({ message: 'industry is required' })

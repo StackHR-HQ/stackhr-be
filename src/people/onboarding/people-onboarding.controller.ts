@@ -83,11 +83,11 @@ export class PeopleOnboardingController {
   @Post('employees')
   assignTemplate(
     @CurrentUser() user: AuthenticatedUser,
-    @Body() body: AssignOnboardingTemplateDto | Record<string, unknown>,
+    @Body(createPeopleValidationPipe()) body: AssignOnboardingTemplateDto,
   ) {
     return this.onboardingService.assignTemplate(user, {
-      employeeId: body?.employeeId,
-      templateId: body?.templateId,
+      employeeId: body.employeeId,
+      templateId: body.templateId,
     });
   }
 
@@ -96,10 +96,10 @@ export class PeopleOnboardingController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('employeeId') employeeId: string,
     @Param('itemId') itemId: string,
-    @Body() body: SetChecklistItemDto | Record<string, unknown>,
+    @Body(createPeopleValidationPipe()) body: SetChecklistItemDto,
   ) {
     return this.onboardingService.setChecklistItem(user, employeeId, itemId, {
-      completed: body?.completed,
+      completed: body.completed,
     });
   }
 

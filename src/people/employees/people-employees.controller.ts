@@ -17,6 +17,7 @@ import { PEOPLE_ADMIN_ROLES } from '../common/people-access';
 import { PeopleExceptionFilter } from '../common/people-exception.filter';
 import { createPeopleValidationPipe } from '../common/people-validation.pipe';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
+import { ListEmployeesQueryDto } from './dto/list-employees-query.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { PeopleEmployeesService } from './people-employees.service';
 
@@ -30,9 +31,12 @@ export class PeopleEmployeesController {
   @Get()
   listEmployees(
     @CurrentUser() user: AuthenticatedUser,
-    @Query() query: Record<string, unknown>,
+    @Query() query: ListEmployeesQueryDto,
   ) {
-    return this.employeesService.listEmployees(user, query);
+    return this.employeesService.listEmployees(
+      user,
+      query as Record<string, unknown>,
+    );
   }
 
   @Post()

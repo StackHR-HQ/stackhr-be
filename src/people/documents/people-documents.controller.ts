@@ -19,7 +19,9 @@ import { RolesGuard } from '../../auth/roles.guard';
 import type { AuthenticatedUser } from '../../auth/auth.types';
 import { PEOPLE_ADMIN_ROLES } from '../common/people-access';
 import { PeopleExceptionFilter } from '../common/people-exception.filter';
+import { createPeopleValidationPipe } from '../common/people-validation.pipe';
 import { MAX_DOCUMENT_BYTES } from './document-file-validation';
+import { UploadDocumentDto } from './dto/upload-document.dto';
 import { PeopleDocumentsService } from './people-documents.service';
 
 @Controller('people/documents')
@@ -58,13 +60,13 @@ export class PeopleDocumentsController {
   uploadDocument(
     @CurrentUser() user: AuthenticatedUser,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Body() body: Record<string, unknown>,
+    @Body(createPeopleValidationPipe()) body: UploadDocumentDto,
   ) {
     return this.documentsService.uploadDocument(user, file, {
-      name: body?.name,
-      category: body?.category,
-      scope: body?.scope,
-      employeeId: body?.employeeId,
+      name: body.name,
+      category: body.category,
+      scope: body.scope,
+      employeeId: body.employeeId,
     });
   }
 

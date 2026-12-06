@@ -21,6 +21,7 @@ import { OnboardingService } from './onboarding.service';
 import type { CompanyInfoInput, EmployeeInput } from './onboarding.service';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { AddEmployeeDto } from './dto/add-employee.dto';
+import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 import { ImportEmployeesDto } from './dto/import-employees.dto';
 import {
   AssignChecklistDto,
@@ -66,17 +67,28 @@ export class OnboardingController {
   @RequireRoles(...BUSINESS_ADMIN_ROLES)
   complete(
     @CurrentUser() user: AuthenticatedUser,
-    @Body() body: Record<string, unknown>,
+    @Body() dto: CompleteOnboardingDto,
   ) {
-    const company = this.objectInput(body.companyInfo, 'companyInfo');
-    if (!Array.isArray(body.employees))
+    if (
+      !dto?.companyInfo ||
+      typeof dto.companyInfo !== 'object' ||
+      Array.isArray(dto.companyInfo)
+    ) {
+      throw new BadRequestException('companyInfo must be an object');
+    }
+    if (!Array.isArray(dto.employees)) {
       throw new BadRequestException('employees must be an array');
+    }
+    const employees = dto.employees.map((row) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) {
+        throw new BadRequestException('employee must be an object');
+      }
+      return this.employeeInput(row);
+    });
     return this.onboardingService.complete(
       user,
-      this.companyInput(company),
-      body.employees.map((row: unknown) =>
-        this.employeeInput(this.objectInput(row, 'employee')),
-      ),
+      this.companyInput(dto.companyInfo),
+      employees,
     );
   }
 
@@ -190,15 +202,7 @@ export class OnboardingController {
     );
   }
 
-  private objectInput(value: unknown, field: string): Record<string, unknown> {
-    if (!value || typeof value !== 'object' || Array.isArray(value))
-      throw new BadRequestException(`${field} must be an object`);
-    return value as Record<string, unknown>;
-  }
-
-  private companyInput(
-    body: Partial<UpdateCompanyDto> & Record<string, any>,
-  ): CompanyInfoInput {
+  private companyInput(body: Partial<UpdateCompanyDto>): CompanyInfoInput {
     return {
       companyName: String(body.companyName ?? body.name ?? ''),
       industry: String(body.industry ?? ''),
@@ -211,9 +215,7 @@ export class OnboardingController {
     };
   }
 
-  private employeeInput(
-    body: Partial<AddEmployeeDto> & Record<string, any>,
-  ): EmployeeInput {
+  private employeeInput(body: Partial<AddEmployeeDto>): EmployeeInput {
     return {
       id: body.id ?? undefined,
       fullName: String(body.fullName ?? ''),
