@@ -33,6 +33,8 @@ const TENANT_SCOPED_MODELS = [
   'CorporateCard',
   'Subscription',
   'BillingInvoice',
+  'IncruitinAccount',
+  'IncruitinUserLink',
 ];
 
 @Injectable()

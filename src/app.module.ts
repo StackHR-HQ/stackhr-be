@@ -24,6 +24,7 @@ import { PeopleModule } from './people/people.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { PensionModule } from './pension/pension.module';
 import { BankingModule } from './banking/banking.module';
+import { HiringModule } from './hiring/hiring.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { TenantInterceptor } from './database/tenant.interceptor';
 import { AuditInterceptor } from './audit/audit.interceptor';
@@ -75,6 +76,7 @@ import { MetricsInterceptor } from './common/metrics/metrics.interceptor';
     WaitlistModule,
     PensionModule,
     BankingModule,
+    HiringModule,
     IdempotencyModule,
     MetricsModule,
   ],

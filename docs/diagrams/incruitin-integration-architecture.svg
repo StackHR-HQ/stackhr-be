@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 760" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <rect width="1120" height="760" fill="#FFFFFF"/>
+
+  <!-- Header -->
+  <text x="40" y="42" font-size="22" font-weight="700" fill="#0F172A">StackHR × Incruitin — Technical Integration Architecture (Core v1)</text>
+  <text x="40" y="66" font-size="13" fill="#475569">Server-to-server OAuth 2.0 (client_credentials) · 60s single-use login links · HMAC-SHA256 webhooks (&lt;10s ACK) + Event-feed catch-up poller</text>
+
+  <!-- Swimlane Headers -->
+  <rect x="30" y="88" width="240" height="36" rx="6" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="150" y="111" text-anchor="middle" font-size="13" font-weight="600" fill="#0F172A">StackHR Frontend (Browser)</text>
+
+  <rect x="295" y="88" width="330" height="36" rx="6" fill="#EFF6FF" stroke="#93C5FD"/>
+  <text x="460" y="111" text-anchor="middle" font-size="13" font-weight="600" fill="#1E3A8A">StackHR Backend (HiringModule)</text>
+
+  <rect x="650" y="88" width="245" height="36" rx="6" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="772" y="111" text-anchor="middle" font-size="13" font-weight="600" fill="#0F172A">Incruitin Partner API v1</text>
+
+  <rect x="920" y="88" width="170" height="36" rx="6" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="1005" y="111" text-anchor="middle" font-size="13" font-weight="600" fill="#0F172A">Candidate</text>
+
+  <!-- Vertical lane dividers -->
+  <line x1="282" y1="124" x2="282" y2="730" stroke="#E2E8F0" stroke-dasharray="4 4"/>
+  <line x1="637" y1="124" x2="637" y2="730" stroke="#E2E8F0" stroke-dasharray="4 4"/>
+  <line x1="907" y1="124" x2="907" y2="730" stroke="#E2E8F0" stroke-dasharray="4 4"/>
+
+  <!-- Step 1: Turn on Hiring -->
+  <rect x="45" y="146" width="210" height="58" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="150" y="170" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0F172A">1. Turn on Hiring</text>
+  <text x="150" y="189" text-anchor="middle" font-size="11" fill="#475569">Named client HR lead clicks Enable</text>
+
+  <rect x="315" y="142" width="290" height="66" rx="8" fill="#FFFFFF" stroke="#60A5FA"/>
+  <text x="460" y="164" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">POST /v1/api/hiring/enable</text>
+  <text x="460" y="182" text-anchor="middle" font-size="11" fill="#475569">Saves IncruitinAccount + Owner Link</text>
+  <text x="460" y="198" text-anchor="middle" font-size="10.5" fill="#64748B">Triggers initial PUT .../org (depts + managers)</text>
+
+  <rect x="665" y="142" width="215" height="66" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="772" y="164" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">POST /partner/v1/accounts</text>
+  <text x="772" y="182" text-anchor="middle" font-size="11" fill="#475569">Creates isolated client account</text>
+  <text x="772" y="198" text-anchor="middle" font-size="10.5" fill="#64748B">OAuth2 Bearer + Idempotency-Key</text>
+
+  <line x1="255" y1="175" x2="313" y2="175" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="605" y1="175" x2="663" y2="175" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Step 2: Open Hiring / Sign-in Link -->
+  <rect x="45" y="232" width="210" height="58" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="150" y="256" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0F172A">2. Open Hiring Area</text>
+  <text x="150" y="275" text-anchor="middle" font-size="11" fill="#475569">Redirects browser to 60s link (#t=...)</text>
+
+  <rect x="315" y="232" width="290" height="58" rx="8" fill="#FFFFFF" stroke="#60A5FA"/>
+  <text x="460" y="255" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">POST /v1/api/hiring/login-link</text>
+  <text x="460" y="274" text-anchor="middle" font-size="11" fill="#475569">Auto-links Admin/HR; enforces role map</text>
+
+  <rect x="665" y="232" width="215" height="58" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="772" y="255" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">Welcome &amp; Verification</text>
+  <text x="772" y="274" text-anchor="middle" font-size="11" fill="#475569">Careers URL + 6-digit work-email code</text>
+
+  <line x1="255" y1="261" x2="313" y2="261" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="605" y1="261" x2="663" y2="261" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Step 3: Recruitment Lifecycle & Events -->
+  <rect x="315" y="320" width="290" height="170" rx="8" fill="#F8FAFC" stroke="#94A3B8"/>
+  <text x="460" y="344" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">3. Follows Every Step</text>
+  <text x="460" y="363" text-anchor="middle" font-size="11" fill="#475569">POST /v1/api/hiring/webhooks/incruitin</text>
+  <text x="460" y="380" text-anchor="middle" font-size="10.5" fill="#64748B">HMAC-SHA256 + 300s window + 200 OK &lt; 10s</text>
+  <line x1="335" y1="392" x2="585" y2="392" stroke="#E2E8F0"/>
+  <text x="460" y="412" text-anchor="middle" font-size="11" fill="#334155">job.created · job.published · job.closed</text>
+  <text x="460" y="430" text-anchor="middle" font-size="11" fill="#334155">application.received · application.screened</text>
+  <text x="460" y="448" text-anchor="middle" font-size="11" fill="#334155">candidate.stage_changed · disqualified</text>
+  <text x="460" y="466" text-anchor="middle" font-size="11" fill="#334155">account.company_verified · careers_page_ready</text>
+  <text x="460" y="483" text-anchor="middle" font-size="10" fill="#64748B">+ 5-min Event Feed poller (GET /partner/v1/events)</text>
+
+  <rect x="665" y="320" width="215" height="52" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="772" y="343" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">Publish Job</text>
+  <text x="772" y="360" text-anchor="middle" font-size="11" fill="#475569">{company}.incruitin.com &amp; boards</text>
+
+  <rect x="932" y="320" width="146" height="52" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="1005" y="343" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">Applies with CV</text>
+  <text x="1005" y="360" text-anchor="middle" font-size="11" fill="#475569">Instant screening result</text>
+
+  <rect x="665" y="392" width="215" height="44" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="772" y="412" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">Screen &amp; Rank CVs</text>
+  <text x="772" y="428" text-anchor="middle" font-size="10.5" fill="#475569">Score /100 stays in Incruitin</text>
+
+  <rect x="665" y="452" width="215" height="44" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="772" y="472" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">Team Works Pipeline</text>
+  <text x="772" y="488" text-anchor="middle" font-size="10.5" fill="#475569">Shortlist → Interview → Offer</text>
+
+  <rect x="932" y="452" width="146" height="44" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="1005" y="472" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">Email Updates</text>
+  <text x="1005" y="488" text-anchor="middle" font-size="10.5" fill="#475569">{company} via Incruitin</text>
+
+  <line x1="880" y1="346" x2="930" y2="346" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="932" y1="372" x2="880" y2="412" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="772" y1="436" x2="772" y2="450" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="880" y1="474" x2="930" y2="474" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Dashed webhook arrows back to StackHR -->
+  <line x1="665" y1="346" x2="607" y2="346" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-dashed)"/>
+  <line x1="665" y1="414" x2="607" y2="414" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-dashed)"/>
+  <line x1="665" y1="474" x2="607" y2="474" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-dashed)"/>
+
+  <!-- Step 4: Hire Handoff (Highlighted) -->
+  <rect x="665" y="532" width="215" height="62" rx="8" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="772" y="557" text-anchor="middle" font-size="13" font-weight="700" fill="#1E3A8A">4. User Confirms Hire</text>
+  <text x="772" y="576" text-anchor="middle" font-size="11" fill="#1E40AF">Start date, job details, CV link</text>
+
+  <rect x="315" y="532" width="290" height="84" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>
+  <text x="460" y="555" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1E3A8A">Creates Employee (Pre-Hire)</text>
+  <text x="460" y="574" text-anchor="middle" font-size="11" fill="#1E40AF">status=PENDING_INVITATION · salary=0</text>
+  <text x="460" y="590" text-anchor="middle" font-size="10.5" fill="#1E40AF">hireSource=INCRUITIN · Async CV import (10m link)</text>
+  <text x="460" y="606" text-anchor="middle" font-size="10" fill="#475569">hire_cancelled revokes unaccepted invite</text>
+
+  <line x1="772" y1="496" x2="772" y2="530" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+  <line x1="665" y1="563" x2="607" y2="563" stroke="#2563EB" stroke-width="2" marker-end="url(#arrow-blue)"/>
+  <text x="636" y="555" text-anchor="middle" font-size="10.5" font-weight="700" fill="#2563EB">candidate.hired</text>
+
+  <!-- Step 5: HR adds pay & sends onboarding invite -->
+  <rect x="45" y="652" width="210" height="62" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="150" y="676" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0F172A">5. HR Adds Pay &amp; Invites</text>
+  <text x="150" y="695" text-anchor="middle" font-size="11" fill="#475569">Reviews "Hired with Incruitin" badge</text>
+
+  <rect x="315" y="652" width="290" height="62" rx="8" fill="#FFFFFF" stroke="#60A5FA"/>
+  <text x="460" y="676" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">Sends Onboarding Invitation</text>
+  <text x="460" y="695" text-anchor="middle" font-size="11" fill="#475569">7-day token link via SendByte email</text>
+
+  <rect x="932" y="652" width="146" height="62" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="1005" y="676" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">Completes Onboarding</text>
+  <text x="1005" y="695" text-anchor="middle" font-size="10.5" fill="#475569">Adds NIN, BVN, bank details</text>
+
+  <line x1="460" y1="616" x2="460" y2="635" stroke="#475569" stroke-width="1.5"/>
+  <line x1="460" y1="635" x2="150" y2="635" stroke="#475569" stroke-width="1.5"/>
+  <line x1="150" y1="635" x2="150" y2="650" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="255" y1="683" x2="313" y2="683" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="605" y1="683" x2="930" y2="683" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="768" y="675" text-anchor="middle" font-size="11" fill="#475569">onboarding invite email</text>
+</svg>
+
