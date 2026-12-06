@@ -31,8 +31,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     let details: unknown;
     let errorString = 'InternalServerError';
 
+    let internalMessage = message;
     if (typeof exceptionResponse === 'string') {
       message = exceptionResponse;
+      internalMessage = message;
       errorString =
         exception instanceof HttpException
           ? exception.name
@@ -51,6 +53,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       } else if (typeof resObj.error === 'string') {
         message = resObj.error;
       }
+      internalMessage = message;
 
       if (typeof resObj.code === 'string') code = resObj.code;
       if (resObj.details !== undefined) details = resObj.details;
@@ -61,8 +64,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         errorString = exception.name;
       }
     } else if (exception instanceof Error) {
-      message = exception.message || message;
-      errorString = exception.name;
+      // Never expose raw internal/DB error messages to HTTP clients on 5xx responses
+      internalMessage = exception.message || message;
+      errorString = 'InternalServerError';
     }
 
     const correlationId = RequestContextService.getCorrelationId();
@@ -71,13 +75,16 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (status >= 500) {
       const stack = exception instanceof Error ? exception.stack : undefined;
       this.logger.error(
-        `${message} [${errorString}]`,
+        `${internalMessage} [${exception instanceof Error ? exception.name : errorString}]`,
         stack,
         JSON.stringify({ correlationId, traceId, status }),
       );
+      if (!(exception instanceof HttpException)) {
+        message = 'An unexpected error occurred';
+      }
     } else {
       this.logger.warn(
-        `${message} [${errorString}] (Status: ${status})`,
+        `${internalMessage} [${errorString}] (Status: ${status})`,
         JSON.stringify({ correlationId, traceId }),
       );
     }

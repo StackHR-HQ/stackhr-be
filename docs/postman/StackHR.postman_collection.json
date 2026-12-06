@@ -695,7 +695,7 @@
                 "login"
               ]
             },
-            "description": "Authenticate a StackHR platform admin (STACKHR_ADMIN or STACKHR_SUPPORT). Sets HttpOnly session cookie (stackhr_session) AND returns the bearer token in data.token. Optional rememberMe (boolean, default true): when false, issues a browser-session cookie (no Max-Age) with a 12-hour server session TTL.",
+            "description": "Authenticate a StackHR platform admin (STACKHR_ADMIN or STACKHR_SUPPORT). Sets HttpOnly; Secure; SameSite session cookie (stackhr_session) — no session token is returned in the JSON body (XSS protection). Optional rememberMe (boolean, default true): when false, issues a browser-session cookie (no Max-Age) with a 12-hour server session TTL.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"admin@stackhr.app\",\n  \"password\": \"AdminPassword123!\",\n  \"rememberMe\": true\n}"
@@ -713,7 +713,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"user\": {\n      \"id\": \"sys-admin-1\",\n      \"name\": \"StackHR Super Admin\",\n      \"email\": \"admin@stackhr.app\",\n      \"userType\": \"STACKHR\",\n      \"role\": \"STACKHR_ADMIN\"\n    },\n    \"token\": \"c4f9e2b1a8d7...\"\n  }\n}"
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"user\": {\n      \"id\": \"sys-admin-1\",\n      \"name\": \"StackHR Super Admin\",\n      \"email\": \"admin@stackhr.app\",\n      \"userType\": \"STACKHR\",\n      \"role\": \"STACKHR_ADMIN\"\n    }\n  }\n}"
             },
             {
               "name": "401 Unauthorized",
@@ -864,7 +864,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"success\": true,\n  \"message\": \"Password has been reset successfully.\",\n  \"data\": {\n    \"user\": {\n      \"id\": \"usr-123\",\n      \"name\": \"Acme Corp\",\n      \"email\": \"owner@company.com\",\n      \"userType\": \"BUSINESS\",\n      \"role\": \"BUSINESS_OWNER\",\n      \"organizationId\": \"org-123\"\n    },\n    \"token\": \"new-session-token-xyz\"\n  }\n}"
+              "body": "{\n  \"success\": true,\n  \"message\": \"Password has been reset successfully.\",\n  \"data\": {\n    \"user\": {\n      \"id\": \"usr-123\",\n      \"name\": \"Acme Corp\",\n      \"email\": \"owner@company.com\",\n      \"userType\": \"BUSINESS\",\n      \"role\": \"BUSINESS_OWNER\",\n      \"organizationId\": \"org-123\"\n    }\n  }\n}"
             }
           ]
         },
@@ -896,7 +896,7 @@
                 "change-password"
               ]
             },
-            "description": "Change caller password. Verifies current password using Argon2id, revokes old sessions, and re-issues a new session token & HTTP cookie."
+            "description": "Change caller password. Verifies current password using Argon2id, revokes old sessions, and re-issues a new HttpOnly session cookie (no token in JSON body)."
           },
           "response": [
             {
@@ -910,7 +910,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"success\": true,\n  \"message\": \"Password changed successfully.\",\n  \"data\": {\n    \"user\": {\n      \"id\": \"usr-123\",\n      \"name\": \"Acme Corp\",\n      \"email\": \"owner@company.com\",\n      \"userType\": \"BUSINESS\",\n      \"role\": \"BUSINESS_OWNER\",\n      \"organizationId\": \"org-123\"\n    },\n    \"token\": \"new-session-token-xyz\"\n  }\n}"
+              "body": "{\n  \"success\": true,\n  \"message\": \"Password changed successfully.\",\n  \"data\": {\n    \"user\": {\n      \"id\": \"usr-123\",\n      \"name\": \"Acme Corp\",\n      \"email\": \"owner@company.com\",\n      \"userType\": \"BUSINESS\",\n      \"role\": \"BUSINESS_OWNER\",\n      \"organizationId\": \"org-123\"\n    }\n  }\n}"
             }
           ]
         },

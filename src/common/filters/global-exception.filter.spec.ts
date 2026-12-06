@@ -51,7 +51,7 @@ describe('GlobalExceptionFilter', () => {
     );
   });
 
-  it('should handle unhandled native Errors as 500 with trace details', () => {
+  it('should redact unhandled native Error details as 500 while preserving trace IDs', () => {
     RequestContextService.run(
       {
         correlationId: 'test-corr-500',
@@ -67,10 +67,10 @@ describe('GlobalExceptionFilter', () => {
         );
         expect(mockResponse.json).toHaveBeenCalledWith({
           success: false,
-          message: 'Unexpected database connection drop',
+          message: 'An unexpected error occurred',
           data: null,
           error: {
-            error: 'Error',
+            error: 'InternalServerError',
             statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
             correlationId: 'test-corr-500',
             traceId: 'test-trace-500',

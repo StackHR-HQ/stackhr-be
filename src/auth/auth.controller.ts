@@ -58,7 +58,6 @@ export class AuthController {
     this.authService.setSessionCookie(response, result.token);
     return {
       user: this.authService.toFrontendUser(result.user),
-      token: result.token,
     };
   }
 
@@ -89,7 +88,6 @@ export class AuthController {
     this.authService.setSessionCookie(response, result.token);
     return {
       user: this.authService.toFrontendUser(result.user),
-      token: result.token,
       onboarding: result.onboarding,
     };
   }
@@ -124,7 +122,6 @@ export class AuthController {
     );
     return {
       user: this.authService.toFrontendUser(result.user),
-      token: result.token,
     };
   }
 
@@ -151,7 +148,6 @@ export class AuthController {
     );
     return {
       user: this.authService.toFrontendUser(result.user),
-      token: result.token,
     };
   }
 
@@ -242,7 +238,6 @@ export class AuthController {
     this.authService.setSessionCookie(response, result.token);
     return {
       user: this.authService.toFrontendUser(result.user),
-      token: result.token,
       message: result.message,
     };
   }
@@ -262,7 +257,6 @@ export class AuthController {
     this.authService.setSessionCookie(response, result.token);
     return {
       user: this.authService.toFrontendUser(result.user),
-      token: result.token,
       message: result.message,
     };
   }

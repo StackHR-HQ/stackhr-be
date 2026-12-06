@@ -7,6 +7,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { RequireRoles, CurrentUser } from '../auth/auth.decorators';
@@ -66,6 +67,7 @@ export class PayrollController {
   @Post('runs/:id/calculate')
   @RequireRoles(...ADMIN_ROLES)
   @RequireEntitlement('payroll')
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
   calculateRun(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') runId: string,

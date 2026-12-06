@@ -3,9 +3,9 @@ import {
   IsEmail,
   IsOptional,
   IsString,
-  IsUrl,
   MaxLength,
 } from 'class-validator';
+import { IsAllowedAppUrl } from '../../common/validators/safe-url.validator';
 
 export class SendWaitlistLaunchEmailDto {
   @IsOptional()
@@ -22,7 +22,7 @@ export class SendWaitlistLaunchEmailDto {
   testName?: string;
 
   @IsOptional()
-  @IsUrl({ require_tld: false })
+  @IsAllowedAppUrl()
   signupUrl?: string;
 
   @IsOptional()

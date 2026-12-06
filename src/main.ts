@@ -23,11 +23,22 @@ async function bootstrap() {
   const appLogger = app.get(AppLoggerService);
   app.useLogger(appLogger);
 
+  // Trust Railway / reverse proxy X-Forwarded-For header for real client IP
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
   // Enable graceful shutdown hooks for PM2, Docker, and system signals (SIGINT/SIGTERM)
   app.enableShutdownHooks();
 
   // Security HTTP headers
-  app.use(helmet());
+  app.use(
+    helmet({
+      hsts: {
+        maxAge: 31536000,
+        includeSubDomains: true,
+      },
+    }),
+  );
 
   app.useBodyParser('json', {
     limit: '100kb',
@@ -63,7 +74,13 @@ async function bootstrap() {
     origin: allowedOrigins,
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization'],
-    exposedHeaders: ['Content-Disposition'],
+    exposedHeaders: [
+      'Content-Disposition',
+      'X-RateLimit-Limit',
+      'X-RateLimit-Remaining',
+      'X-RateLimit-Reset',
+      'Retry-After',
+    ],
   });
 
   const port = process.env.PORT ? Number(process.env.PORT) : 3001;
