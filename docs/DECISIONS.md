@@ -144,3 +144,15 @@ needs to run more than one instance. Either is a concrete, checkable trigger —
 - Dual path exposition (`/metrics`, `/v1/api/metrics`, `/health`, `/v1/api/health`) with `@BypassTransform()` for raw Prometheus scrape output.
 - Deep health probe testing database connectivity ping, memory usage, circuit breaker states, and DLQ depth.
 
+---
+
+### ADR-014 — Statutory Tax & PAYE Remittance via Interswitch Corporate360 (IC360)
+**Status:** Accepted — 2026-12-07
+**Context:** StackHR calculates NTA 2025/2026 PAYE liabilities during payroll runs and already automates salary payouts (Anchor BaaS) and pension remittances (PenCentral), leaving statutory PAYE / State IRS / FIRS tax remittance as the final unautomated compliance rail.
+**Decision:**
+1. **Bounded Context:** Add `TaxRemittanceModule` (`src/tax-remittance/`) integrating with Interswitch QTC Core Services (`qtc-core-service.k8.isw.la`) for Tax biller/item discovery and hosted checkout redirects (`corporate360.interswitchgroup.com/tax/pay`).
+2. **Tenant Isolation & Entitlement Gating:** Persist `TaxRemittance` and `OrganizationTaxConfig` as ADR-002 tenant-scoped models. Gate remittance initiation with `@RequireEntitlement('payeRemittance')`, `@Idempotent({ required: true })`, and per-user rate limiting (`UserThrottlerGuard` emitting `X-RateLimit-*` HTTP headers).
+3. **Dual-Track Reconciliation Safety (STRIDE TSEC-01):** Never mark a tax remittance as `PAID` solely from unverified browser redirect parameters. `POST /tax-remittance/remittances/:id/callback` records `CALLBACK_RECEIVED`; marking `PAID` requires either server-side TSQ/webhook verification (once Interswitch supplies the spec) or explicit admin receipt attestation (`POST /tax-remittance/remittances/:id/confirm`) with mandatory `receiptNumber` and `AuditEvent`.
+4. **Fail-Closed Mock Mode & SSRF/PII Hardening:** Production fails closed (`503`) unless `INTERSWITCH_MOCK_MODE=true` is explicitly set; base URLs are validated against public HTTPS rules; `billerId` is strictly numeric; `checkoutUrl` uses `URLSearchParams`; and `customerId` (BTIN), `uniqueClientId`, `requesterBearer`, and `requesterToken` are redacted from Pino logs.
+5. **Architecture Diagram:** Documented at `docs/diagrams/interswitch-tax-remittance-flow.svg`.
+

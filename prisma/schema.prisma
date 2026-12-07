@@ -141,6 +141,8 @@ model Organization {
   billingInvoices               BillingInvoice[]
   incruitinAccount              IncruitinAccount?
   incruitinUserLinks            IncruitinUserLink[]
+  taxConfig                     OrganizationTaxConfig?
+  taxRemittances                TaxRemittance[]
 
   @@index([ownerId])
   @@map("organization")
@@ -729,6 +731,7 @@ model PayrollRun {
   items                     PayrollItem[]
   payslips                  Payslip[]
   pensionRemittanceSchedule PensionRemittanceSchedule?
+  taxRemittances            TaxRemittance[]
 
   @@unique([organizationId, periodYear, periodMonth])
   @@index([organizationId, status])
@@ -1159,4 +1162,59 @@ model IncruitinWebhookEvent {
   @@index([organizationId, occurredAt])
   @@index([organizationId, subjectType, subjectId, sequence])
   @@map("incruitin_webhook_event")
+}
+
+/// Organization-scoped default Interswitch IC360 tax biller & PAYE payment item preferences.
+model OrganizationTaxConfig {
+  id                     String       @id @default(dbgenerated("(uuidv7())::text"))
+  organizationId         String       @unique
+  defaultBillerId        String?
+  defaultBillerCode      String?
+  defaultBillerName      String?
+  defaultPaymentItemCode String?
+  defaultPaymentItemName String?
+  stateCode              String?
+  createdAt              DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime     @updatedAt @db.Timestamptz(3)
+  organization           Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("organization_tax_config")
+}
+
+/// Statutory tax & PAYE remittance records routed through Interswitch Corporate360 (IC360).
+model TaxRemittance {
+  id                     String       @id @default(dbgenerated("(uuidv7())::text"))
+  organizationId         String
+  payrollRunId           String?
+  taxCategory            String       @default("STATE_TAX")
+  billerId               String
+  billerCode             String
+  billerName             String
+  paymentItemCode        String
+  paymentItemName        String
+  customerId             String
+  amountNaira            Int
+  currency               String       @default("NGN")
+  periodMonth            Int?
+  periodYear             Int?
+  reference              String       @unique
+  checkoutUrl            String
+  status                 String       @default("PENDING_PAYMENT")
+  providerTransactionRef String?
+  providerResponseCode   String?
+  callbackPayloadJson    Json?
+  receiptNumber          String?
+  receiptUrl             String?
+  initiatedByUserId      String
+  confirmedByUserId      String?
+  paidAt                 DateTime?    @db.Timestamptz(3)
+  createdAt              DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime     @updatedAt @db.Timestamptz(3)
+  organization           Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payrollRun             PayrollRun?  @relation(fields: [payrollRunId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status])
+  @@index([organizationId, payrollRunId])
+  @@index([organizationId, createdAt])
+  @@map("tax_remittance")
 }

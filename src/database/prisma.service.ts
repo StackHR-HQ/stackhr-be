@@ -35,6 +35,8 @@ const TENANT_SCOPED_MODELS = [
   'BillingInvoice',
   'IncruitinAccount',
   'IncruitinUserLink',
+  'OrganizationTaxConfig',
+  'TaxRemittance',
 ];
 
 @Injectable()

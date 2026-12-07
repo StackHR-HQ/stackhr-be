@@ -11982,6 +11982,677 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Tax Remittance (Interswitch IC360)",
+      "description": "Statutory Tax & PAYE Remittance via Interswitch Corporate360 (IC360 / QTC Core Services). Includes Tax biller/payment-item discovery, org BTIN & default IRS biller config, payroll-linked PAYE and standalone tax remittance checkout URL generation, dual-track callback/receipt confirmation, and StackHR Admin IC360 client setup.",
+      "item": [
+        {
+          "name": "Get Tax Biller Categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "categories"
+              ]
+            },
+            "description": "Returns cached Tax biller categories (Federal Govt, State Tax / PAYE, Local Government Taxes). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"items\": [\n      {\n        \"id\": 1,\n        \"name\": \"Tax\",\n        \"shortName\": \"Tax\",\n        \"subCategories\": [\n          { \"id\": 128, \"name\": \"Federal Govt\", \"shortName\": \"FederalGovt\" },\n          { \"id\": 110, \"name\": \"Local Government Taxes\", \"shortName\": \"LGT\" },\n          { \"id\": 129, \"name\": \"State Tax\", \"shortName\": \"StateTax\" }\n        ]\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List Tax Billers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/billers?subCategoryId=129",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "billers"
+              ],
+              "query": [
+                {
+                  "key": "subCategoryId",
+                  "value": "129",
+                  "description": "Optional subcategory ID (129=State Tax, 128=Federal Govt, 110=LGT)"
+                }
+              ]
+            },
+            "description": "Lists Tax billers (State IRS, FIRS/NRS, Local Govt) with billerId and billerCode. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"items\": [\n      {\n        \"billerId\": \"34001\",\n        \"billerCode\": \"34001LIRS\",\n        \"name\": \"Lagos State Internal Revenue Service (LIRS)\",\n        \"shortName\": \"LIRS\",\n        \"categoryId\": 1,\n        \"subCategoryId\": 129,\n        \"stateCode\": \"LA\"\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Biller Payment Items",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/billers/:billerId/payment-items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "billers",
+                ":billerId",
+                "payment-items"
+              ],
+              "variable": [
+                {
+                  "key": "billerId",
+                  "value": "34001"
+                }
+              ]
+            },
+            "description": "Returns cached payment items (e.g. PAYE, WHT, CIT, VAT) for a numeric billerId. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"billerId\": \"34001\",\n    \"items\": [\n      {\n        \"id\": 1001,\n        \"name\": \"PAYE (Pay As You Earn)\",\n        \"paymentItemCode\": \"0534001001\",\n        \"isEnabled\": true,\n        \"isFixedAmount\": false,\n        \"minimumAmountAllowed\": 100,\n        \"maximumAmountAllowed\": 500000000,\n        \"billerId\": 34001\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request - Invalid Biller ID",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"billerId must be a valid numeric identifier\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Org Tax Remittance Config",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "config"
+              ]
+            },
+            "description": "Returns the active organization's Business TIN (taxId) and default State IRS biller & PAYE payment item preferences. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"taxId\": \"5676888999\",\n    \"defaultBillerId\": \"34001\",\n    \"defaultBillerCode\": \"34001LIRS\",\n    \"defaultBillerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n    \"defaultPaymentItemCode\": \"0534001001\",\n    \"defaultPaymentItemName\": \"PAYE (Pay As You Earn)\",\n    \"stateCode\": \"LA\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Org Tax Remittance Config",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taxId\": \"5676888999\",\n  \"defaultBillerId\": \"34001\",\n  \"defaultBillerCode\": \"34001LIRS\",\n  \"defaultBillerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n  \"defaultPaymentItemCode\": \"0534001001\",\n  \"defaultPaymentItemName\": \"PAYE (Pay As You Earn)\",\n  \"stateCode\": \"LA\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "config"
+              ]
+            },
+            "description": "Updates organization Business TIN (taxId) and/or default State IRS biller & PAYE payment item. All fields are optional. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"taxId\": \"5676888999\",\n    \"defaultBillerId\": \"34001\",\n    \"defaultBillerCode\": \"34001LIRS\",\n    \"defaultBillerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n    \"defaultPaymentItemCode\": \"0534001001\",\n    \"defaultPaymentItemName\": \"PAYE (Pay As You Earn)\",\n    \"stateCode\": \"LA\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Initiate PAYE Remittance From Payroll Run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "paye-run-2026-12-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/from-payroll/:payrollRunId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                "from-payroll",
+                ":payrollRunId"
+              ],
+              "variable": [
+                {
+                  "key": "payrollRunId",
+                  "value": "run-123"
+                }
+              ]
+            },
+            "description": "Creates a PAYE tax remittance for an APPROVED/EXECUTED/RECONCILED payroll run using server-computed PayrollRun.totalTax and returns the Interswitch Corporate360 hosted checkoutUrl. Requires `Idempotency-Key` header and `payeRemittance` plan entitlement. All body fields are optional when org tax defaults are configured. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"remittance\": {\n      \"id\": \"01950000-0000-7000-8000-000000000201\",\n      \"organizationId\": \"org-1\",\n      \"payrollRunId\": \"run-123\",\n      \"taxCategory\": \"STATE_TAX\",\n      \"billerId\": \"34001\",\n      \"billerCode\": \"34001LIRS\",\n      \"billerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n      \"paymentItemCode\": \"0534001001\",\n      \"paymentItemName\": \"PAYE (Pay As You Earn)\",\n      \"customerId\": \"5676888999\",\n      \"amountNaira\": 236506,\n      \"currency\": \"NGN\",\n      \"periodMonth\": 12,\n      \"periodYear\": 2026,\n      \"reference\": \"tax_paye_202612_a1b2c3d4\",\n      \"status\": \"PENDING_PAYMENT\"\n    },\n    \"checkoutUrl\": \"https://corporate360.interswitchgroup.com/tax/pay?billerCode=34001LIRS&paymentItemCode=0534001001&amount=236506&customerId=5676888999&uniqueClientId=MOCK_STACKHR_IC360_CLIENT_001\"\n  }\n}"
+            },
+            {
+              "name": "402 Payment Required - Plan Upgrade Needed",
+              "status": "Payment Required",
+              "code": 402,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Upgrade your plan to use PAYE remittance\",\n  \"data\": null\n}"
+            },
+            {
+              "name": "409 Conflict - Duplicate PAYE Remittance",
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"An active or paid PAYE remittance already exists for this payroll run\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Initiate Standalone Tax Remittance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "tax-standalone-2026-12-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taxCategory\": \"FEDERAL_GOVT\",\n  \"billerId\": \"35001\",\n  \"billerCode\": \"35001FIRS\",\n  \"billerName\": \"Federal Inland Revenue Service (FIRS / NRS)\",\n  \"paymentItemCode\": \"0535001002\",\n  \"paymentItemName\": \"Value Added Tax (VAT)\",\n  \"amountNaira\": 150000,\n  \"periodMonth\": 12,\n  \"periodYear\": 2026\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances"
+              ]
+            },
+            "description": "Creates a standalone Federal, State, or Local Government tax remittance and returns the Interswitch Corporate360 checkoutUrl. Requires `Idempotency-Key` header and `payeRemittance` plan entitlement. `customerId` is optional if Organization.taxId is set. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"remittance\": {\n      \"id\": \"01950000-0000-7000-8000-000000000202\",\n      \"taxCategory\": \"FEDERAL_GOVT\",\n      \"billerCode\": \"35001FIRS\",\n      \"paymentItemCode\": \"0535001002\",\n      \"amountNaira\": 150000,\n      \"status\": \"PENDING_PAYMENT\"\n    },\n    \"checkoutUrl\": \"https://corporate360.interswitchgroup.com/tax/pay?billerCode=35001FIRS&paymentItemCode=0535001002&amount=150000&customerId=5676888999&uniqueClientId=MOCK_STACKHR_IC360_CLIENT_001\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List Tax Remittances",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Lists tax remittances for the active organization, optionally filtered by status or payrollRunId. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": \"01950000-0000-7000-8000-000000000201\",\n        \"reference\": \"tax_paye_202612_a1b2c3d4\",\n        \"billerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n        \"paymentItemName\": \"PAYE (Pay As You Earn)\",\n        \"amountNaira\": 236506,\n        \"status\": \"PENDING_PAYMENT\"\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Tax Remittance Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "01950000-0000-7000-8000-000000000201"
+                }
+              ]
+            },
+            "description": "Retrieves a single tax remittance record by ID. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"reference\": \"tax_paye_202612_a1b2c3d4\",\n    \"status\": \"PENDING_PAYMENT\",\n    \"amountNaira\": 236506\n  }\n}"
+            },
+            {
+              "name": "404 Not Found",
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Tax remittance not found\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Record Interswitch Redirect Callback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"providerTransactionRef\": \"ISW-TXN-20261207001\",\n  \"responseCode\": \"00\",\n  \"status\": \"SUCCESS\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/:id/callback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                ":id",
+                "callback"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "01950000-0000-7000-8000-000000000201"
+                }
+              ]
+            },
+            "description": "Records redirect query params returned from Interswitch Corporate360. Security (TSEC-01): transitions status to CALLBACK_RECEIVED only (never blindly marks PAID without server-side verification or admin receipt confirmation). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"status\": \"CALLBACK_RECEIVED\",\n    \"providerTransactionRef\": \"ISW-TXN-20261207001\",\n    \"providerResponseCode\": \"00\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Confirm Tax Remittance (Receipt Attestation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"receiptNumber\": \"LIRS-REC-2026-00491\",\n  \"providerTransactionRef\": \"ISW-TXN-20261207001\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/:id/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                ":id",
+                "confirm"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "01950000-0000-7000-8000-000000000201"
+                }
+              ]
+            },
+            "description": "Explicitly confirms a tax remittance as PAID with a verified receipt number and logs an immutable AuditEvent. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"status\": \"PAID\",\n    \"receiptNumber\": \"LIRS-REC-2026-00491\",\n    \"confirmedByUserId\": \"usr-101\",\n    \"paidAt\": \"2026-12-07T19:00:00.000Z\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Cancel Unpaid Tax Remittance",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/:id/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                ":id",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "01950000-0000-7000-8000-000000000201"
+                }
+              ]
+            },
+            "description": "Cancels an unpaid tax remittance (rejects PAID remittances with 409 Conflict). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"status\": \"CANCELLED\"\n  }\n}"
+            },
+            {
+              "name": "409 Conflict - Already Paid",
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Cannot cancel a paid tax remittance\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "[Platform Admin] Get Interswitch Client Record",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/stackhr-admin/interswitch/client",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stackhr-admin",
+                "interswitch",
+                "client"
+              ]
+            },
+            "description": "Retrieves StackHR's platform Interswitch IC360 third-party client configuration. Roles: STACKHR_ADMIN only."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"client\": {\n      \"businessId\": 10001,\n      \"businessName\": \"StackHR Technologies Ltd\",\n      \"uniqueClientId\": \"MOCK_STACKHR_IC360_CLIENT_001\",\n      \"redirectUrl\": \"https://app.stackhr.app/compliance/tax-remittance/callback\",\n      \"alternateEmail\": \"finance@stackhr.app\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "[Platform Admin] Upsert Interswitch Redirect URL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"redirectUrl\": \"https://app.stackhr.app/compliance/tax-remittance/callback\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/stackhr-admin/interswitch/client/redirect-url",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stackhr-admin",
+                "interswitch",
+                "client",
+                "redirect-url"
+              ]
+            },
+            "description": "Registers/updates StackHR's redirect URL on Interswitch IC360. Enforces HTTPS and StackHR allowed-origin validation (TSEC-02). Roles: STACKHR_ADMIN only."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"updatedBy\": \"usr-admin-1\",\n    \"client\": {\n      \"uniqueClientId\": \"MOCK_STACKHR_IC360_CLIENT_001\",\n      \"redirectUrl\": \"https://app.stackhr.app/compliance/tax-remittance/callback\"\n    }\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request - Untrusted Origin",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"redirectUrl origin (https://evil.example.com) is not in StackHR's allowed origins\",\n  \"data\": null\n}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
