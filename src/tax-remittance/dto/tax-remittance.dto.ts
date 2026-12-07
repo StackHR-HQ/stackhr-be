@@ -150,7 +150,8 @@ export class CreatePayrollTaxRemittanceDto {
   @IsOptional()
   @IsString()
   @Matches(/^[A-Za-z0-9-]{4,32}$/, {
-    message: 'customerId (BTIN) must be 4-32 alphanumeric characters or hyphens',
+    message:
+      'customerId (BTIN) must be 4-32 alphanumeric characters or hyphens',
   })
   customerId?: string;
 }
@@ -188,7 +189,8 @@ export class CreateStandaloneTaxRemittanceDto {
   @IsOptional()
   @IsString()
   @Matches(/^[A-Za-z0-9-]{4,32}$/, {
-    message: 'customerId (BTIN) must be 4-32 alphanumeric characters or hyphens',
+    message:
+      'customerId (BTIN) must be 4-32 alphanumeric characters or hyphens',
   })
   customerId?: string;
 
@@ -280,4 +282,3 @@ export class UpsertInterswitchAlternateEmailDto {
   @Matches(/^[A-Za-z0-9_-]{4,80}$/)
   uniqueClientId?: string;
 }
-

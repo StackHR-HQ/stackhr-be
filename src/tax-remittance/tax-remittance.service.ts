@@ -178,22 +178,24 @@ export class TaxRemittanceService {
   ) {
     const organizationId = this.requireOrgId(user);
 
-    const [payrollRun, org, taxConfig, existingRemittances] = await Promise.all([
-      this.prisma.payrollRun.findFirst({
-        where: { id: payrollRunId, organizationId },
-      }),
-      this.prisma.organization.findUnique({
-        where: { id: organizationId },
-        select: { id: true, taxId: true },
-      }),
-      this.prisma.organizationTaxConfig.findUnique({
-        where: { organizationId },
-      }),
-      this.prisma.taxRemittance.findMany({
-        where: { organizationId, payrollRunId },
-        select: { id: true, status: true },
-      }),
-    ]);
+    const [payrollRun, org, taxConfig, existingRemittances] = await Promise.all(
+      [
+        this.prisma.payrollRun.findFirst({
+          where: { id: payrollRunId, organizationId },
+        }),
+        this.prisma.organization.findUnique({
+          where: { id: organizationId },
+          select: { id: true, taxId: true },
+        }),
+        this.prisma.organizationTaxConfig.findUnique({
+          where: { organizationId },
+        }),
+        this.prisma.taxRemittance.findMany({
+          where: { organizationId, payrollRunId },
+          select: { id: true, status: true },
+        }),
+      ],
+    );
 
     if (!payrollRun) {
       throw new NotFoundException('Payroll run not found');
@@ -643,4 +645,3 @@ export class TaxRemittanceService {
       .catch(() => undefined);
   }
 }
-

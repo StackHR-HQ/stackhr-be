@@ -3,10 +3,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { ResilientHttpClient } from '../../common/resilience/resilient-client';
-import {
-  InterswitchClient,
-  isSafePublicHttpsUrl,
-} from './interswitch.client';
+import { InterswitchClient, isSafePublicHttpsUrl } from './interswitch.client';
 
 describe('InterswitchClient', () => {
   const originalEnv = { ...process.env };
@@ -20,14 +17,18 @@ describe('InterswitchClient', () => {
     const http = {
       fetch: jest.fn(),
     };
-    const client = new InterswitchClient(http as unknown as ResilientHttpClient);
+    const client = new InterswitchClient(
+      http as unknown as ResilientHttpClient,
+    );
     return { client, http };
   }
 
   describe('isSafePublicHttpsUrl (TSEC-05 SSRF defense)', () => {
     it('allows valid public HTTPS endpoints', () => {
       expect(
-        isSafePublicHttpsUrl('https://qtc-core-service.k8.isw.la/api/v1/qtc/core'),
+        isSafePublicHttpsUrl(
+          'https://qtc-core-service.k8.isw.la/api/v1/qtc/core',
+        ),
       ).toBe(true);
       expect(
         isSafePublicHttpsUrl('https://corporate360.interswitchgroup.com'),
@@ -35,9 +36,13 @@ describe('InterswitchClient', () => {
     });
 
     it('rejects HTTP, localhost, credentials, and private/metadata IPs', () => {
-      expect(isSafePublicHttpsUrl('http://corporate360.interswitchgroup.com')).toBe(false);
+      expect(
+        isSafePublicHttpsUrl('http://corporate360.interswitchgroup.com'),
+      ).toBe(false);
       expect(isSafePublicHttpsUrl('https://localhost/api')).toBe(false);
-      expect(isSafePublicHttpsUrl('https://169.254.169.254/latest/meta-data')).toBe(false);
+      expect(
+        isSafePublicHttpsUrl('https://169.254.169.254/latest/meta-data'),
+      ).toBe(false);
       expect(isSafePublicHttpsUrl('https://10.0.0.1/internal')).toBe(false);
       expect(isSafePublicHttpsUrl('https://192.168.1.1/admin')).toBe(false);
       expect(isSafePublicHttpsUrl('https://user:pass@example.com')).toBe(false);
@@ -136,4 +141,3 @@ describe('InterswitchClient', () => {
     });
   });
 });
-

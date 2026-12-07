@@ -19,7 +19,8 @@ import {
   type InterswitchTaxPayParams,
 } from './interswitch.types';
 
-const DEFAULT_QTC_BASE_URL = 'https://qtc-core-service.k8.isw.la/api/v1/qtc/core';
+const DEFAULT_QTC_BASE_URL =
+  'https://qtc-core-service.k8.isw.la/api/v1/qtc/core';
 const DEFAULT_CHECKOUT_BASE_URL = 'https://corporate360.interswitchgroup.com';
 const MOCK_UNIQUE_CLIENT_ID = 'MOCK_STACKHR_IC360_CLIENT_001';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -386,7 +387,8 @@ const MOCK_PAYMENT_ITEMS: Record<string, InterswitchPaymentItem[]> = {
 export class InterswitchClient {
   private readonly logger = new Logger(InterswitchClient.name);
 
-  private categoriesCache: CacheEntry<InterswitchBillerCategory[]> | null = null;
+  private categoriesCache: CacheEntry<InterswitchBillerCategory[]> | null =
+    null;
   private readonly paymentItemsCache = new Map<
     string,
     CacheEntry<InterswitchPaymentItem[]>
@@ -529,7 +531,7 @@ export class InterswitchClient {
     value: T,
   ): void {
     if (map.size >= MAX_CACHE_ENTRIES && !map.has(key)) {
-      const oldestKey = map.keys().next().value;
+      const oldestKey: string | undefined = map.keys().next().value;
       if (oldestKey !== undefined) {
         map.delete(oldestKey);
       }
@@ -597,7 +599,9 @@ export class InterswitchClient {
       return { ...this.mockClientRecord };
     }
 
-    const url = new URL(`${this.qtcBaseUrl}/business/business/third-party-client`);
+    const url = new URL(
+      `${this.qtcBaseUrl}/business/business/third-party-client`,
+    );
     if (uniqueClientId) {
       url.searchParams.set('uniqueClientId', uniqueClientId);
     }
@@ -656,10 +660,7 @@ export class InterswitchClient {
 
   /** 5. Get Biller Categories — GET {BaseUrl}/api/v1/bulk/biller/thirdparty/categories */
   async getBillerCategories(): Promise<InterswitchBillerCategory[]> {
-    if (
-      this.categoriesCache &&
-      Date.now() < this.categoriesCache.expiresAtMs
-    ) {
+    if (this.categoriesCache && Date.now() < this.categoriesCache.expiresAtMs) {
       return this.categoriesCache.value;
     }
 
@@ -712,14 +713,16 @@ export class InterswitchClient {
    * Pending Interswitch's confirmation of the live billers-by-category endpoint path,
    * returns curated Nigerian Tax billers (State IRS, FIRS/NRS, LGT) in mock/catalog mode.
    */
-  async getTaxBillers(subCategoryId?: number): Promise<InterswitchBiller[]> {
+  getTaxBillers(subCategoryId?: number): Promise<InterswitchBiller[]> {
     // Ensure fail-closed check runs in production if unconfigured
     this.assertConfiguredOrMock();
 
     if (subCategoryId !== undefined) {
-      return MOCK_TAX_BILLERS.filter((b) => b.subCategoryId === subCategoryId);
+      return Promise.resolve(
+        MOCK_TAX_BILLERS.filter((b) => b.subCategoryId === subCategoryId),
+      );
     }
-    return MOCK_TAX_BILLERS;
+    return Promise.resolve(MOCK_TAX_BILLERS);
   }
 
   /** 6. Get Payment Items — GET {BaseUrl}/api/v1/bulk/biller/thirdparty/paymentitems/{billerId} */
@@ -794,10 +797,7 @@ export class InterswitchClient {
     if (!SAFE_BTIN_RE.test(params.customerId)) {
       throw new BadRequestException('Invalid customerId (BTIN) format');
     }
-    if (
-      !Number.isInteger(params.amountNaira) ||
-      params.amountNaira <= 0
-    ) {
+    if (!Number.isInteger(params.amountNaira) || params.amountNaira <= 0) {
       throw new BadRequestException('amountNaira must be a positive integer');
     }
 
@@ -810,4 +810,3 @@ export class InterswitchClient {
     return url.toString();
   }
 }
-

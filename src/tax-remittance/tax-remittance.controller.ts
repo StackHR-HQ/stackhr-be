@@ -148,4 +148,3 @@ export class TaxRemittanceController {
     return this.taxRemittanceService.cancelRemittance(user, id);
   }
 }
-

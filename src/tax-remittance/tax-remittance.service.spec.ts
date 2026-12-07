@@ -24,6 +24,7 @@ describe('TaxRemittanceService', () => {
     email: 'ops@stackhr.app',
     userType: 'STACKHR_ADMIN',
     role: 'STACKHR_ADMIN',
+    organizationId: null,
   };
 
   function setup() {
@@ -61,9 +62,11 @@ describe('TaxRemittanceService', () => {
       taxRemittance: {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockImplementation(({ data }) =>
-          Promise.resolve({ id: 'rem-1', ...data }),
-        ),
+        create: jest
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ id: 'rem-1', ...data }),
+          ),
         update: jest.fn().mockImplementation(({ data }) =>
           Promise.resolve({
             id: 'rem-1',
@@ -94,7 +97,8 @@ describe('TaxRemittanceService', () => {
       generateClientId: jest.fn().mockResolvedValue('CLIENT_NEW_001'),
       upsertRedirectUrl: jest.fn().mockResolvedValue({
         uniqueClientId: 'FB4ABA6A90614E7498E4DF167D50704C',
-        redirectUrl: 'https://app.stackhr.app/compliance/tax-remittance/callback',
+        redirectUrl:
+          'https://app.stackhr.app/compliance/tax-remittance/callback',
       }),
       upsertAlternateEmail: jest.fn().mockResolvedValue({}),
       getClientRecord: jest.fn().mockResolvedValue({}),
@@ -238,4 +242,3 @@ describe('TaxRemittanceService', () => {
     );
   });
 });
-

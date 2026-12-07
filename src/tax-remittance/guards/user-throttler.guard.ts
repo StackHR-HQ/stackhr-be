@@ -11,12 +11,13 @@ import { ThrottlerGuard } from '@nestjs/throttler';
  */
 @Injectable()
 export class UserThrottlerGuard extends ThrottlerGuard {
-  protected async getTracker(req: Record<string, any>): Promise<string> {
-    const userId = req?.user?.id;
+  protected getTracker(req: Record<string, any>): Promise<string> {
+    const userId: unknown = req?.user?.id;
     if (typeof userId === 'string' && userId.trim()) {
-      return `user:${userId.trim()}`;
+      return Promise.resolve(`user:${userId.trim()}`);
     }
-    return req?.ips?.length ? req.ips[0] : (req?.ip ?? 'unknown');
+    const ips = req?.ips as string[] | undefined;
+    const ip = req?.ip as string | undefined;
+    return Promise.resolve(ips?.length ? ips[0] : (ip ?? 'unknown'));
   }
 }
-

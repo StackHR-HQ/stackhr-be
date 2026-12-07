@@ -12,4 +12,3 @@ import { TaxRemittanceService } from './tax-remittance.service';
   exports: [TaxRemittanceService],
 })
 export class TaxRemittanceModule {}
-

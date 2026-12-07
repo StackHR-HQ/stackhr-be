@@ -98,4 +98,3 @@ export class InterswitchApiError extends Error {
     this.name = 'InterswitchApiError';
   }
 }
-
