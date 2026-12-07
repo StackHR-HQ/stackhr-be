@@ -342,6 +342,39 @@ export class HiringService {
     };
   }
 
+  async listUsers(user: AuthenticatedUser) {
+    const organizationId = this.requireOrgId(user);
+    const links = await this.prisma.incruitinUserLink.findMany({
+      where: {
+        organizationId,
+        status: { not: 'REMOVED' },
+      },
+      include: {
+        user: {
+          select: {
+            name: true,
+            email: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return {
+      items: links.map((link) => ({
+        id: link.id,
+        userId: link.userId,
+        incruitinUserId: link.incruitinUserId,
+        name: link.user?.name ?? null,
+        email: link.user?.email ?? null,
+        role: link.role,
+        status: link.status,
+        createdAt: link.createdAt,
+        updatedAt: link.updatedAt,
+      })),
+    };
+  }
+
   async grantUserAccess(
     actor: AuthenticatedUser,
     targetUserId: string,

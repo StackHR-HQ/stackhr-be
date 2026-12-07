@@ -47,6 +47,8 @@ export interface EmployeeSummary {
   employmentType: string;
   employmentStatus: string;
   startDate: string;
+  hireSource: string | null;
+  incruitinJobTitle: string | null;
 }
 
 export interface PaginatedEmployeeDirectory {
@@ -932,6 +934,8 @@ export function toEmployeeSummary(employee: {
   employmentType: string;
   status: string;
   startDate: Date;
+  hireSource?: string | null;
+  incruitinJobTitle?: string | null;
 }): EmployeeSummary {
   return {
     id: employee.id,
@@ -945,5 +949,7 @@ export function toEmployeeSummary(employee: {
     employmentType: toEmploymentType(employee.employmentType),
     employmentStatus: toEmploymentStatus(employee.status),
     startDate: toDateOnly(employee.startDate),
+    hireSource: employee.hireSource ?? null,
+    incruitinJobTitle: employee.incruitinJobTitle ?? null,
   };
 }

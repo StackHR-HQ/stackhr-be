@@ -77,6 +77,12 @@ export class HiringController {
     return this.hiringService.mintLoginLink(user, dto);
   }
 
+  @Get('users')
+  @RequireRoles(...HIRING_ADMIN_ROLES)
+  listUsers(@CurrentUser() user: AuthenticatedUser) {
+    return this.hiringService.listUsers(user);
+  }
+
   @Post('users/:userId/access')
   @RequireRoles(...HIRING_ADMIN_ROLES)
   @Throttle({ default: { ttl: 60000, limit: 15 } })

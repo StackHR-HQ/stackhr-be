@@ -48,6 +48,8 @@ export function employeeRow(overrides: Record<string, any> = {}) {
     emergencyContactRelationship: null,
     bankName: null,
     bankAccountLast4: null,
+    hireSource: null,
+    incruitinJobTitle: null,
     ...overrides,
   };
 }

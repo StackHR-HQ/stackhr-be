@@ -23,6 +23,7 @@ describe('HiringService', () => {
       },
       incruitinUserLink: {
         findUnique: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
         upsert: jest.fn().mockResolvedValue({
           id: 'link-1',
           incruitinUserId: 'inc-usr-1',
@@ -252,5 +253,82 @@ describe('HiringService', () => {
     expect(item.summary).toEqual({ jobTitle: 'Backend Engineer' });
     expect(JSON.stringify(res)).not.toContain('secret@example.com');
     expect(JSON.stringify(res)).not.toContain('+2348000000000');
+  });
+
+  it('lists active and link-pending Hiring users while excluding REMOVED links', async () => {
+    const { service, prisma } = setup();
+    const createdAt = new Date('2026-12-06T12:00:00Z');
+    const updatedAt = new Date('2026-12-06T12:05:00Z');
+    prisma.incruitinUserLink.findMany.mockResolvedValue([
+      {
+        id: 'link-1',
+        userId: 'usr-1',
+        incruitinUserId: 'inc-usr-1',
+        role: 'owner',
+        status: 'ACTIVE',
+        createdAt,
+        updatedAt,
+        user: { name: 'Bisi Adewale', email: 'bisi.adewale@acmefoods.com' },
+      },
+      {
+        id: 'link-2',
+        userId: 'usr-2',
+        incruitinUserId: 'inc-usr-2',
+        role: 'staff',
+        status: 'LINK_PENDING',
+        createdAt,
+        updatedAt,
+        user: { name: 'Tunde Bello', email: 'tunde.bello@acmefoods.com' },
+      },
+    ]);
+
+    const res = await service.listUsers(hrUser);
+
+    expect(prisma.incruitinUserLink.findMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: 'org-1',
+        status: { not: 'REMOVED' },
+      },
+      include: {
+        user: {
+          select: {
+            name: true,
+            email: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(res).toEqual({
+      items: [
+        {
+          id: 'link-1',
+          userId: 'usr-1',
+          incruitinUserId: 'inc-usr-1',
+          name: 'Bisi Adewale',
+          email: 'bisi.adewale@acmefoods.com',
+          role: 'owner',
+          status: 'ACTIVE',
+          createdAt,
+          updatedAt,
+        },
+        {
+          id: 'link-2',
+          userId: 'usr-2',
+          incruitinUserId: 'inc-usr-2',
+          name: 'Tunde Bello',
+          email: 'tunde.bello@acmefoods.com',
+          role: 'staff',
+          status: 'LINK_PENDING',
+          createdAt,
+          updatedAt,
+        },
+      ],
+    });
+  });
+
+  it('returns an empty list from GET /hiring/users when no users have access yet', async () => {
+    const { service } = setup();
+    await expect(service.listUsers(hrUser)).resolves.toEqual({ items: [] });
   });
 });

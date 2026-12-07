@@ -202,6 +202,8 @@ describe('PeopleEmployeesService', () => {
         employmentType: 'Full-time',
         employmentStatus: 'pending_invitation',
         startDate: '2026-10-01',
+        hireSource: null,
+        incruitinJobTitle: null,
       });
       await expect(service.listEmployees(adminUser())).resolves.toEqual([
         created,
@@ -434,6 +436,8 @@ describe('PeopleEmployeesService', () => {
           employmentType: 'Full-time',
           employmentStatus: 'active',
           startDate: '2026-01-05',
+          hireSource: null,
+          incruitinJobTitle: null,
         },
       ]);
     });
@@ -604,6 +608,8 @@ describe('PeopleEmployeesService', () => {
         employmentType: 'Full-time',
         employmentStatus: 'active',
         startDate: '2026-01-05',
+        hireSource: null,
+        incruitinJobTitle: null,
         workLocation: 'Lagos',
         pfaCode: null,
         pensionProvider: null,
@@ -668,6 +674,32 @@ describe('PeopleEmployeesService', () => {
             timestamp: '2026-09-10T08:30:00.000Z',
           },
         ],
+      });
+    });
+
+    it('exposes hireSource and incruitinJobTitle on list and profile responses', async () => {
+      fake.seed('employee', [
+        employeeRow({
+          id: 'emp_hired',
+          hireSource: 'INCRUITIN',
+          incruitinJobTitle: 'Quality Control Supervisor',
+        }),
+      ]);
+
+      const listed = await service.listEmployees(adminUser());
+      expect(listed).toEqual([
+        expect.objectContaining({
+          id: 'emp_hired',
+          hireSource: 'INCRUITIN',
+          incruitinJobTitle: 'Quality Control Supervisor',
+        }),
+      ]);
+
+      const detail = await service.getEmployee(adminUser(), 'emp_hired');
+      expect(detail).toMatchObject({
+        id: 'emp_hired',
+        hireSource: 'INCRUITIN',
+        incruitinJobTitle: 'Quality Control Supervisor',
       });
     });
   });
