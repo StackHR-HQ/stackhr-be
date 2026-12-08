@@ -39,6 +39,7 @@ import { ResilienceModule } from './common/resilience/resilience.module';
 import { OutboxModule } from './common/outbox/outbox.module';
 import { MetricsModule } from './common/metrics/metrics.module';
 import { MetricsInterceptor } from './common/metrics/metrics.interceptor';
+import { CryptoModule } from './common/crypto/crypto.module';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { MetricsInterceptor } from './common/metrics/metrics.interceptor';
         limit: 100,
       },
     ]),
+    CryptoModule,
     PrismaModule,
     ResilienceModule,
     OutboxModule,

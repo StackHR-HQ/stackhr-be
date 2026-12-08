@@ -273,10 +273,16 @@ describe('frontend onboarding contract', () => {
   it('rejects malformed company/employee payloads and non-admin access', async () => {
     const { controller, transaction } = setup();
     expect(() =>
-      controller.complete(user, { companyInfo: null, employees: [] }),
+      controller.complete(user, {
+        companyInfo: null as any,
+        employees: [],
+      }),
     ).toThrow('companyInfo');
     expect(() =>
-      controller.complete(user, { companyInfo, employees: [null] }),
+      controller.complete(user, {
+        companyInfo,
+        employees: [null as any],
+      }),
     ).toThrow('employee');
     await expect(
       controller.complete(

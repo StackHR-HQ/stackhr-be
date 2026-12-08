@@ -13,6 +13,8 @@ import { RolesGuard } from '../../auth/roles.guard';
 import type { AuthenticatedUser } from '../../auth/auth.types';
 import { PEOPLE_ADMIN_ROLES } from '../common/people-access';
 import { PeopleExceptionFilter } from '../common/people-exception.filter';
+import { createPeopleValidationPipe } from '../common/people-validation.pipe';
+import { DecideLeaveRequestDto } from './dto/decide-leave-request.dto';
 import { PeopleLeaveService } from './people-leave.service';
 
 @Controller('people/leave')
@@ -39,10 +41,10 @@ export class PeopleLeaveController {
   decideRequest(
     @CurrentUser() user: AuthenticatedUser,
     @Param('requestId') requestId: string,
-    @Body() body: Record<string, unknown>,
+    @Body(createPeopleValidationPipe()) body: DecideLeaveRequestDto,
   ) {
     return this.leaveService.decideRequest(user, requestId, {
-      status: body?.status,
+      status: body.status,
     });
   }
 

@@ -1,7 +1,17 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../generated/prisma/client';
 import { getTenantContext } from './tenant-context';
+import { EnvKeyProvider } from '../common/crypto/env-key.provider';
+import {
+  ENCRYPTED_MODEL_FIELDS,
+  FieldEncryptionService,
+} from '../common/crypto/field-encryption.service';
 
 if (!('toJSON' in BigInt.prototype)) {
   (BigInt.prototype as any).toJSON = function () {
@@ -42,7 +52,7 @@ export class PrismaService
 {
   public readonly tenantClient: any;
 
-  constructor() {
+  constructor(@Optional() fieldEncryption?: FieldEncryptionService) {
     const connectionString = process.env.DATABASE_URL;
 
     if (!connectionString) {
@@ -51,66 +61,104 @@ export class PrismaService
 
     super({ adapter: new PrismaPg({ connectionString }) });
 
+    const encryption =
+      fieldEncryption ?? new FieldEncryptionService(new EnvKeyProvider());
+
     this.tenantClient = this.$extends({
       query: {
         $allModels: {
           async $allOperations({ model, operation, args, query }) {
             const tenant = getTenantContext();
 
-            if (tenant?.isBypassed) {
-              return query(args);
-            }
+            if (!tenant?.isBypassed) {
+              const orgId = tenant?.organizationId;
 
-            const orgId = tenant?.organizationId;
+              if (orgId && model && TENANT_SCOPED_MODELS.includes(model)) {
+                if (
+                  [
+                    'findFirst',
+                    'findMany',
+                    'count',
+                    'aggregate',
+                    'groupBy',
+                  ].includes(operation)
+                ) {
+                  (args as any).where = {
+                    ...(args as any).where,
+                    organizationId: orgId,
+                  };
+                }
 
-            if (orgId && model && TENANT_SCOPED_MODELS.includes(model)) {
-              if (
-                [
-                  'findFirst',
-                  'findMany',
-                  'count',
-                  'aggregate',
-                  'groupBy',
-                ].includes(operation)
-              ) {
-                (args as any).where = {
-                  ...(args as any).where,
-                  organizationId: orgId,
-                };
-              }
+                if (
+                  ['update', 'updateMany', 'delete', 'deleteMany'].includes(
+                    operation,
+                  )
+                ) {
+                  (args as any).where = {
+                    ...(args as any).where,
+                    organizationId: orgId,
+                  };
+                }
 
-              if (
-                ['update', 'updateMany', 'delete', 'deleteMany'].includes(
-                  operation,
-                )
-              ) {
-                (args as any).where = {
-                  ...(args as any).where,
-                  organizationId: orgId,
-                };
-              }
+                if (operation === 'create') {
+                  (args as any).data = {
+                    ...(args as any).data,
+                    organizationId: (args as any).data?.organizationId ?? orgId,
+                  };
+                }
 
-              if (operation === 'create') {
-                (args as any).data = {
-                  ...(args as any).data,
-                  organizationId: (args as any).data?.organizationId ?? orgId,
-                };
-              }
-
-              if (
-                operation === 'createMany' ||
-                operation === 'createManyAndReturn'
-              ) {
-                if (Array.isArray((args as any).data)) {
-                  (args as any).data = (args as any).data.map((item: any) => ({
-                    ...item,
-                    organizationId: item.organizationId ?? orgId,
-                  }));
+                if (
+                  operation === 'createMany' ||
+                  operation === 'createManyAndReturn'
+                ) {
+                  if (Array.isArray((args as any).data)) {
+                    (args as any).data = (args as any).data.map(
+                      (item: any) => ({
+                        ...item,
+                        organizationId: item.organizationId ?? orgId,
+                      }),
+                    );
+                  }
                 }
               }
             }
 
-            return query(args);
+            // ADR-010: Encrypt sensitive string PII fields before write
+            if (model && model in ENCRYPTED_MODEL_FIELDS) {
+              if (
+                operation === 'create' ||
+                operation === 'createMany' ||
+                operation === 'createManyAndReturn' ||
+                operation === 'update' ||
+                operation === 'updateMany' ||
+                operation === 'updateManyAndReturn'
+              ) {
+                if ((args as any).data) {
+                  (args as any).data = encryption.encryptWriteData(
+                    model,
+                    (args as any).data,
+                  );
+                }
+              } else if (operation === 'upsert') {
+                if ((args as any).create) {
+                  (args as any).create = encryption.encryptWriteData(
+                    model,
+                    (args as any).create,
+                  );
+                }
+                if ((args as any).update) {
+                  (args as any).update = encryption.encryptWriteData(
+                    model,
+                    (args as any).update,
+                  );
+                }
+              }
+            }
+
+            const result = await query(args);
+
+            // ADR-010: Decrypt sensitive string PII fields on read/write results
+            return encryption.decryptQueryResult(model, result);
           },
         },
       },
@@ -118,14 +166,17 @@ export class PrismaService
 
     return new Proxy(this, {
       get(target: any, prop: string | symbol, receiver: any) {
-        if (
-          typeof prop === 'string' &&
-          TENANT_SCOPED_MODELS.includes(
-            (target as PrismaService).capitalizeModelName(prop),
-          ) &&
-          prop in target.tenantClient
-        ) {
-          return target.tenantClient[prop];
+        if (prop === '$transaction') {
+          return target.tenantClient.$transaction.bind(target.tenantClient);
+        }
+        if (typeof prop === 'string' && prop in target.tenantClient) {
+          const modelName = (target as PrismaService).capitalizeModelName(prop);
+          if (
+            TENANT_SCOPED_MODELS.includes(modelName) ||
+            modelName in ENCRYPTED_MODEL_FIELDS
+          ) {
+            return target.tenantClient[prop];
+          }
         }
         return Reflect.get(target, prop, receiver);
       },
