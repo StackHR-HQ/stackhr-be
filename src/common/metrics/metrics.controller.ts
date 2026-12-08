@@ -6,6 +6,7 @@ import {
   Optional,
   Req,
 } from '@nestjs/common';
+import { timingSafeEqual } from 'node:crypto';
 import type { Request } from 'express';
 import { MetricsService } from './metrics.service';
 import { BypassTransform } from '../interceptors/bypass-transform.decorator';
@@ -58,7 +59,11 @@ export class MetricsController {
         ? req.header('authorization')!.slice('Bearer '.length).trim()
         : undefined);
 
-    if (scrapeToken && headerToken === scrapeToken) {
+    if (
+      scrapeToken &&
+      headerToken &&
+      this.tokensMatch(headerToken, scrapeToken)
+    ) {
       return;
     }
 
@@ -77,24 +82,25 @@ export class MetricsController {
       }
     }
 
-    const ip = req.ip || req.socket?.remoteAddress || '';
-    const isInternalIp =
-      ip === '127.0.0.1' ||
-      ip === '::1' ||
-      ip === '::ffff:127.0.0.1' ||
-      ip.startsWith('10.') ||
-      ip.startsWith('172.') ||
-      ip.startsWith('192.168.') ||
-      ip.startsWith('::ffff:10.') ||
-      ip.startsWith('::ffff:172.') ||
-      ip.startsWith('::ffff:192.168.');
-
-    if (isInternalIp || process.env.NODE_ENV === 'test') {
-      return;
+    // In production behind a reverse proxy, never rely on RFC1918 IP checks
+    if (process.env.NODE_ENV !== 'production') {
+      const ip = req.ip || req.socket?.remoteAddress || '';
+      const isLoopback =
+        ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+      if (isLoopback || process.env.NODE_ENV === 'test') {
+        return;
+      }
     }
 
     throw new ForbiddenException(
       'Prometheus metrics are restricted to platform administrators or internal scrapers',
     );
+  }
+
+  private tokensMatch(a: string, b: string): boolean {
+    const bufA = Buffer.from(a, 'utf8');
+    const bufB = Buffer.from(b, 'utf8');
+    if (bufA.length !== bufB.length) return false;
+    return timingSafeEqual(bufA, bufB);
   }
 }

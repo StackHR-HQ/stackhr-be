@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { Throttle } from '@nestjs/throttler';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { CurrentUser, RequireRoles } from '../auth/auth.decorators';
@@ -87,6 +88,7 @@ export class BillingController {
 
   @Get('invoices/:id/pdf')
   @RequireRoles(...BILLING_ADMIN_ROLES)
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
   async downloadInvoicePdf(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

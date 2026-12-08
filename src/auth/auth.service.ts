@@ -78,6 +78,8 @@ interface SessionCacheEntry {
 
 @Injectable()
 export class AuthService implements OnModuleInit {
+  public static readonly MAX_SESSION_CACHE_ENTRIES = 5000;
+
   private readonly logger = new Logger(AuthService.name);
   private readonly sessionCache = new Map<string, SessionCacheEntry>();
 
@@ -1065,10 +1067,35 @@ export class AuthService implements OnModuleInit {
     user: AuthenticatedUser,
     sessionExpiresAt: Date,
   ): void {
+    // Refresh insertion order if key already exists; otherwise evict oldest
+    // entry when at capacity to keep memory bounded under high session churn.
+    if (this.sessionCache.has(tokenHash)) {
+      this.sessionCache.delete(tokenHash);
+    } else if (
+      this.sessionCache.size >= AuthService.MAX_SESSION_CACHE_ENTRIES
+    ) {
+      const oldestEntry = this.sessionCache.keys().next();
+      if (!oldestEntry.done) {
+        this.sessionCache.delete(oldestEntry.value);
+      }
+    }
+
     this.sessionCache.set(tokenHash, {
       user,
       expiresAt: sessionExpiresAt.getTime(),
     });
+  }
+
+  /** Removes expired entries from the in-memory session cache. */
+  public pruneExpiredCachedSessions(nowMs: number = Date.now()): number {
+    let pruned = 0;
+    for (const [tokenHash, entry] of this.sessionCache.entries()) {
+      if (nowMs >= entry.expiresAt) {
+        this.sessionCache.delete(tokenHash);
+        pruned += 1;
+      }
+    }
+    return pruned;
   }
 
   /** Removes a single entry — call on logout or organisation switch. */
