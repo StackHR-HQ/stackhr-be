@@ -33,5 +33,6 @@ import { TenantPrismaService } from './tenant/tenant-prisma.service';
     PeopleOnboardingService,
     { provide: DOCUMENT_STORAGE, useClass: S3DocumentStorage },
   ],
+  exports: [DOCUMENT_STORAGE],
 })
 export class PeopleModule {}

@@ -1,0 +1,334 @@
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import type { AuthenticatedUser } from '../auth/auth.types';
+import type { PrismaService } from '../database/prisma.service';
+import { HiringService } from './hiring.service';
+import type { IncruitinClient } from './incruitin/incruitin.client';
+
+describe('HiringService', () => {
+  const hrUser: AuthenticatedUser = {
+    id: 'usr-1',
+    name: 'Bisi Adewale',
+    email: 'bisi.adewale@acmefoods.com',
+    userType: 'BUSINESS',
+    role: 'HR_ADMIN',
+    organizationId: 'org-1',
+  };
+
+  function setup() {
+    const prisma = {
+      incruitinAccount: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({}),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      incruitinUserLink: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+        upsert: jest.fn().mockResolvedValue({
+          id: 'link-1',
+          incruitinUserId: 'inc-usr-1',
+          role: 'admin',
+          status: 'ACTIVE',
+        }),
+        update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      organization: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'org-1',
+          name: 'Acme Foods Ltd',
+          industry: 'Food Production',
+        }),
+      },
+      department: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'dept-1', name: 'Operations' }]),
+      },
+      employee: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'emp-mgr-1',
+            fullName: 'Funke Adeyemi',
+            jobTitle: 'Head of Operations',
+            departmentId: 'dept-1',
+          },
+        ]),
+      },
+      member: {
+        findFirst: jest.fn(),
+      },
+      incruitinWebhookEvent: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      auditEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+      },
+    };
+
+    const incruitinClient = {
+      isMockMode: jest.fn().mockReturnValue(true),
+      createAccount: jest.fn().mockResolvedValue({
+        account_id: 'inc-acct-1',
+        external_org_id: 'org-1',
+        state: 'active',
+        owner: {
+          user_id: 'inc-owner-1',
+          external_user_id: 'usr-1',
+          role: 'owner',
+        },
+        company: { state: 'not_verified' },
+        careers_page: null,
+      }),
+      addUser: jest.fn().mockResolvedValue({
+        user_id: 'inc-usr-2',
+        external_user_id: 'usr-2',
+        role: 'admin',
+        state: 'active',
+      }),
+      mintLoginLink: jest.fn().mockResolvedValue({
+        url: 'https://incruitin.com/partner-login#t=abc',
+        expires_at: '2026-12-06T12:01:00Z',
+      }),
+      syncOrgStructure: jest.fn().mockResolvedValue(undefined),
+      unlinkAccount: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const service = new HiringService(
+      prisma as unknown as PrismaService,
+      incruitinClient as unknown as IncruitinClient,
+    );
+
+    return { service, prisma, incruitinClient };
+  }
+
+  it('rejects shared role-inbox emails when enabling Hiring (Guide §3 First Owner rule)', async () => {
+    const { service } = setup();
+    await expect(
+      service.enableHiring({ ...hrUser, email: 'hr@acmefoods.com' }, {}),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rejects STACKHR_ADMIN staff from enabling Hiring on a client org', async () => {
+    const { service } = setup();
+    await expect(
+      service.enableHiring(
+        { ...hrUser, userType: 'STACKHR_ADMIN', role: 'STACKHR_ADMIN' },
+        {},
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('enables Hiring, creates Owner link, and syncs departments/managers without contact details', async () => {
+    const { service, prisma, incruitinClient } = setup();
+    prisma.incruitinAccount.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({
+        id: 'acct-1',
+        organizationId: 'org-1',
+        incruitinAccountId: 'inc-acct-1',
+        status: 'ACTIVE',
+        companyVerified: false,
+        careersPageUrl: null,
+        workEmailDomain: 'acmefoods.com',
+        lastOrgSyncedAt: null,
+      });
+
+    await service.enableHiring(hrUser, { state: 'Lagos', city: 'Ikeja' });
+
+    expect(incruitinClient.createAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        external_org_id: 'org-1',
+        owner: expect.objectContaining({
+          external_user_id: 'usr-1',
+          first_name: 'Bisi',
+          last_name: 'Adewale',
+        }),
+      }),
+      'stk-prov-org-1',
+    );
+
+    expect(incruitinClient.syncOrgStructure).toHaveBeenCalledWith(
+      'inc-acct-1',
+      {
+        units: [
+          {
+            external_id: 'dept-1',
+            name: 'Operations',
+            parent_external_id: null,
+          },
+        ],
+        people: [
+          {
+            external_id: 'emp-mgr-1',
+            name: 'Funke Adeyemi',
+            title: 'Head of Operations',
+            unit_external_id: 'dept-1',
+          },
+        ],
+      },
+    );
+  });
+
+  it('blocks EMPLOYEE role from minting a Hiring login link', async () => {
+    const { service } = setup();
+    await expect(
+      service.mintLoginLink({ ...hrUser, role: 'EMPLOYEE' }, {}),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('blocks MANAGER without explicit Hiring grant from minting a login link', async () => {
+    const { service, prisma } = setup();
+    prisma.incruitinAccount.findUnique.mockResolvedValue({
+      id: 'acct-1',
+      incruitinAccountId: 'inc-acct-1',
+      status: 'ACTIVE',
+    });
+
+    await expect(
+      service.mintLoginLink({ ...hrUser, role: 'MANAGER' }, {}),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('auto-provisions HR_ADMIN on first login-link request and returns one-time URL', async () => {
+    const { service, prisma, incruitinClient } = setup();
+    prisma.incruitinAccount.findUnique.mockResolvedValue({
+      id: 'acct-1',
+      incruitinAccountId: 'inc-acct-1',
+      status: 'ACTIVE',
+    });
+
+    const result = await service.mintLoginLink(hrUser, { next: '/jobs' });
+
+    expect(incruitinClient.addUser).toHaveBeenCalled();
+    expect(result).toEqual({
+      url: 'https://incruitin.com/partner-login#t=abc',
+      expiresAt: '2026-12-06T12:01:00Z',
+    });
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'hiring.login_link_minted',
+        }),
+      }),
+    );
+  });
+
+  it('HSEC-03: blocks MANAGER without active IncruitinUserLink from reading GET /hiring/activity', async () => {
+    const { service } = setup();
+    await expect(
+      service.getActivity({ ...hrUser, role: 'MANAGER' }, 20),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('HSEC-03: strips raw candidate PII (email, phone, CV links) from GET /hiring/activity', async () => {
+    const { service, prisma } = setup();
+    prisma.incruitinWebhookEvent.findMany.mockResolvedValue([
+      {
+        id: 'row-1',
+        eventId: 'evt-1',
+        eventType: 'candidate.hired',
+        subjectType: 'candidate',
+        subjectId: 'cand-1',
+        sequence: 9,
+        occurredAt: new Date('2027-01-05T08:00:00Z'),
+        status: 'PROCESSED',
+        payload: {
+          data: {
+            person: {
+              email: 'secret@example.com',
+              phone: '+2348000000000',
+            },
+            role: { job_title: 'Backend Engineer' },
+            documents: [{ link: 'POST /partner/v1/.../cv-link' }],
+          },
+        },
+      },
+    ]);
+
+    const res = await service.getActivity(hrUser, 10);
+    expect(res.items).toHaveLength(1);
+    const item = res.items[0] as Record<string, unknown>;
+    expect(item.payload).toBeUndefined();
+    expect(item.summary).toEqual({ jobTitle: 'Backend Engineer' });
+    expect(JSON.stringify(res)).not.toContain('secret@example.com');
+    expect(JSON.stringify(res)).not.toContain('+2348000000000');
+  });
+
+  it('lists active and link-pending Hiring users while excluding REMOVED links', async () => {
+    const { service, prisma } = setup();
+    const createdAt = new Date('2026-12-06T12:00:00Z');
+    const updatedAt = new Date('2026-12-06T12:05:00Z');
+    prisma.incruitinUserLink.findMany.mockResolvedValue([
+      {
+        id: 'link-1',
+        userId: 'usr-1',
+        incruitinUserId: 'inc-usr-1',
+        role: 'owner',
+        status: 'ACTIVE',
+        createdAt,
+        updatedAt,
+        user: { name: 'Bisi Adewale', email: 'bisi.adewale@acmefoods.com' },
+      },
+      {
+        id: 'link-2',
+        userId: 'usr-2',
+        incruitinUserId: 'inc-usr-2',
+        role: 'staff',
+        status: 'LINK_PENDING',
+        createdAt,
+        updatedAt,
+        user: { name: 'Tunde Bello', email: 'tunde.bello@acmefoods.com' },
+      },
+    ]);
+
+    const res = await service.listUsers(hrUser);
+
+    expect(prisma.incruitinUserLink.findMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: 'org-1',
+        status: { not: 'REMOVED' },
+      },
+      include: {
+        user: {
+          select: {
+            name: true,
+            email: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(res).toEqual({
+      items: [
+        {
+          id: 'link-1',
+          userId: 'usr-1',
+          incruitinUserId: 'inc-usr-1',
+          name: 'Bisi Adewale',
+          email: 'bisi.adewale@acmefoods.com',
+          role: 'owner',
+          status: 'ACTIVE',
+          createdAt,
+          updatedAt,
+        },
+        {
+          id: 'link-2',
+          userId: 'usr-2',
+          incruitinUserId: 'inc-usr-2',
+          name: 'Tunde Bello',
+          email: 'tunde.bello@acmefoods.com',
+          role: 'staff',
+          status: 'LINK_PENDING',
+          createdAt,
+          updatedAt,
+        },
+      ],
+    });
+  });
+
+  it('returns an empty list from GET /hiring/users when no users have access yet', async () => {
+    const { service } = setup();
+    await expect(service.listUsers(hrUser)).resolves.toEqual({ items: [] });
+  });
+});

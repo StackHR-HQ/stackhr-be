@@ -1,0 +1,345 @@
+import type { PrismaService } from '../../database/prisma.service';
+import type { DocumentStorage } from '../../people/documents/document-storage';
+import type { IncruitinClient } from '../incruitin/incruitin.client';
+import type { IncruitinEventEnvelope } from '../incruitin/incruitin.types';
+import { IncruitinWebhookService } from './incruitin-webhook.service';
+
+describe('IncruitinWebhookService', () => {
+  function setup() {
+    const prisma = {
+      incruitinWebhookEvent: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'row-1' }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      incruitinAccount: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'acct-row-1',
+          organizationId: 'org-1',
+          status: 'ACTIVE',
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      employee: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({
+          id: 'emp-new-1',
+          fullName: 'Emeka Obi',
+          jobTitle: 'Quality Control Supervisor',
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      department: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'dept-qa' }),
+      },
+      invitation: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      document: {
+        create: jest.fn().mockResolvedValue({ id: 'doc-1' }),
+      },
+      auditEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+      },
+    };
+
+    const incruitinClient = {
+      downloadCandidateDocument: jest.fn().mockResolvedValue({
+        buffer: Buffer.from('%PDF-1.4 mock'),
+        contentType: 'application/pdf',
+      }),
+    };
+
+    const storagePut = jest.fn().mockResolvedValue(undefined);
+    const documentStorage: DocumentStorage = {
+      put: storagePut,
+      get: jest.fn(),
+      delete: jest.fn(),
+    };
+
+    const service = new IncruitinWebhookService(
+      prisma as unknown as PrismaService,
+      incruitinClient as unknown as IncruitinClient,
+      documentStorage,
+    );
+
+    return { service, prisma, incruitinClient, documentStorage, storagePut };
+  }
+
+  it('creates PENDING_INVITATION employee with 0 salary on candidate.hired and maps freelance -> CONTRACT', async () => {
+    const { service, prisma } = setup();
+
+    const event: IncruitinEventEnvelope = {
+      id: 'evt_hire_1',
+      type: 'candidate.hired',
+      api_version: 'v1',
+      occurred_at: '2027-01-05T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      external_org_id: 'org-1',
+      subject: { type: 'candidate', id: 'cand-1', sequence: 9 },
+      data: {
+        hire_id: 'hire-1',
+        job_id: 'job-1',
+        person: {
+          first_name: 'Emeka',
+          last_name: 'Obi',
+          email: 'Emeka.Obi@example.com',
+          phone: '+2348000000000',
+        },
+        role: {
+          job_title: 'Quality Control Supervisor',
+          employment_type: 'freelance',
+          start_date: '2027-01-15',
+          department: { org_unit_external_id: 'dept-qa', name: 'QA' },
+          work_location: 'Ikeja, Lagos',
+        },
+        documents: [
+          {
+            kind: 'cv',
+            filename: 'Emeka Obi CV.pdf',
+            content_type: 'application/pdf',
+            link: 'POST /partner/v1/accounts/inc-acct-1/jobs/job-1/candidates/cand-1/cv-link',
+          },
+        ],
+      },
+    };
+
+    const result = await service.processEvent(event);
+
+    expect(result).toEqual({
+      received: true,
+      status: 'PROCESSED',
+      eventId: 'evt_hire_1',
+    });
+    expect(prisma.employee.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          organizationId: 'org-1',
+          fullName: 'Emeka Obi',
+          email: 'emeka.obi@example.com',
+          employmentType: 'CONTRACT',
+          status: 'PENDING_INVITATION',
+          annualSalaryMinor: BigInt(0),
+          salaryAmount: 0,
+          hireSource: 'INCRUITIN',
+          incruitinHireId: 'hire-1',
+          incruitinCandidateId: 'cand-1',
+          departmentId: 'dept-qa',
+        }),
+      }),
+    );
+  });
+
+  it('deduplicates replayed events by eventId without creating a second employee', async () => {
+    const { service, prisma } = setup();
+    prisma.incruitinWebhookEvent.findUnique.mockResolvedValue({
+      id: 'existing-evt',
+      status: 'PROCESSED',
+    });
+
+    const result = await service.processEvent({
+      id: 'evt_dup_1',
+      type: 'candidate.hired',
+      api_version: 'v1',
+      occurred_at: '2027-01-05T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      data: {},
+    });
+
+    expect(result.status).toBe('DUPLICATE');
+    expect(prisma.employee.create).not.toHaveBeenCalled();
+  });
+
+  it('skips duplicate email without overwriting existing employee and records audit event', async () => {
+    const { service, prisma } = setup();
+    prisma.employee.findFirst.mockResolvedValue({
+      id: 'emp-existing',
+      fullName: 'Existing Emeka',
+      status: 'ACTIVE',
+    });
+
+    const result = await service.processEvent({
+      id: 'evt_dup_email',
+      type: 'candidate.hired',
+      api_version: 'v1',
+      occurred_at: '2027-01-05T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      data: {
+        hire_id: 'hire-dup-email',
+        job_id: 'job-1',
+        person: {
+          first_name: 'Emeka',
+          last_name: 'Obi',
+          email: 'emeka@example.com',
+        },
+        role: {
+          job_title: 'Engineer',
+          employment_type: 'full_time',
+          start_date: '2027-02-01',
+        },
+      },
+    });
+
+    expect(result.status).toBe('IGNORED');
+    expect(prisma.employee.create).not.toHaveBeenCalled();
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'hiring.hire_duplicate_email',
+        }),
+      }),
+    );
+  });
+
+  it('revokes pending invitation and marks pre-hire OFFBOARDED on candidate.hire_cancelled', async () => {
+    const { service, prisma } = setup();
+    prisma.employee.findFirst.mockResolvedValue({
+      id: 'emp-prehire-1',
+      fullName: 'Emeka Obi',
+      status: 'PENDING_INVITATION',
+      invitationAcceptedAt: null,
+    });
+
+    const result = await service.processEvent({
+      id: 'evt_cancel_1',
+      type: 'candidate.hire_cancelled',
+      api_version: 'v1',
+      occurred_at: '2027-01-06T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      subject: { type: 'candidate', id: 'cand-1', sequence: 10 },
+      data: { hire_id: 'hire-1' },
+    });
+
+    expect(result.status).toBe('PROCESSED');
+    expect(prisma.invitation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          employeeId: 'emp-prehire-1',
+          status: 'PENDING',
+        }),
+        data: { status: 'REVOKED' },
+      }),
+    );
+    expect(prisma.employee.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'emp-prehire-1' },
+        data: expect.objectContaining({ status: 'OFFBOARDED' }),
+      }),
+    );
+  });
+
+  it('does NOT auto-offboard an already-activated employee on candidate.hire_cancelled', async () => {
+    const { service, prisma } = setup();
+    prisma.employee.findFirst.mockResolvedValue({
+      id: 'emp-active-1',
+      fullName: 'Emeka Obi',
+      status: 'ACTIVE',
+      invitationAcceptedAt: new Date('2027-01-05T12:00:00.000Z'),
+    });
+
+    await service.processEvent({
+      id: 'evt_cancel_active',
+      type: 'candidate.hire_cancelled',
+      api_version: 'v1',
+      occurred_at: '2027-01-07T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      data: { hire_id: 'hire-1' },
+    });
+
+    expect(prisma.employee.update).not.toHaveBeenCalled();
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'hiring.hire_cancelled_after_activation',
+        }),
+      }),
+    );
+  });
+
+  it('HSEC-02: ignores candidate.hired for unknown or UNLINKED accounts even if external_org_id is supplied', async () => {
+    const { service, prisma } = setup();
+    prisma.incruitinAccount.findUnique.mockResolvedValue({
+      id: 'acct-unlinked',
+      organizationId: 'org-victim',
+      status: 'UNLINKED',
+    });
+
+    const result = await service.processEvent({
+      id: 'evt_unlinked_1',
+      type: 'candidate.hired',
+      api_version: 'v1',
+      occurred_at: '2027-01-08T08:00:00.000Z',
+      account_id: 'inc-acct-unlinked',
+      external_org_id: 'org-victim',
+      data: {
+        hire_id: 'hire-unlinked',
+        job_id: 'job-1',
+        person: {
+          first_name: 'Spoofed',
+          last_name: 'User',
+          email: 'spoof@example.com',
+        },
+        role: {
+          job_title: 'Engineer',
+          employment_type: 'full_time',
+          start_date: '2027-02-01',
+        },
+      },
+    });
+
+    expect(result.status).toBe('IGNORED');
+    expect(prisma.employee.create).not.toHaveBeenCalled();
+  });
+
+  it('HSEC-02: rejects webhook when external_org_id does not match linked account organizationId', async () => {
+    const { service, prisma } = setup();
+
+    const result = await service.processEvent({
+      id: 'evt_mismatch_1',
+      type: 'candidate.hired',
+      api_version: 'v1',
+      occurred_at: '2027-01-08T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      external_org_id: 'org-other',
+      data: {},
+    });
+
+    expect(result.status).toBe('IGNORED');
+    expect(prisma.employee.create).not.toHaveBeenCalled();
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'hiring.webhook_org_mismatch',
+        }),
+      }),
+    );
+  });
+
+  it('HSEC-04: rejects downloaded CV with invalid magic bytes before storing in DocumentStorage', async () => {
+    const { service, incruitinClient, storagePut, prisma } = setup();
+    incruitinClient.downloadCandidateDocument.mockResolvedValue({
+      buffer: Buffer.from('<html><script>alert(1)</script></html>', 'utf8'),
+      contentType: 'application/pdf',
+    });
+
+    await service.importHireDocumentsAsync(
+      'org-1',
+      'inc-acct-1',
+      'emp-1',
+      null,
+      [
+        {
+          kind: 'cv',
+          filename: 'malicious.pdf',
+          content_type: 'application/pdf',
+          link: 'POST /partner/v1/accounts/inc-acct-1/jobs/j-1/candidates/c-1/cv-link',
+        },
+      ],
+    );
+
+    expect(storagePut).not.toHaveBeenCalled();
+    expect(prisma.document.create).not.toHaveBeenCalled();
+  });
+});

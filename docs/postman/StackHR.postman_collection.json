@@ -328,7 +328,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"dryRun\": true,\n  \"signupUrl\": \"https://app.stackhr.app/signup\",\n  \"subject\": \"StackHR is live — let's get your team onboarded\"\n}",
+              "raw": "{\n  \"dryRun\": true,\n  \"signupUrl\": \"https://app.stackhr.app/signup\",\n  \"subject\": \"StackHR is live \u2014 let's get your team onboarded\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1336,7 +1336,7 @@
                 "import"
               ]
             },
-            "description": "Bulk import employees from CSV during onboarding. Note: salary column is MONTHLY salary in whole Naira (NGN), e.g. 450000 = ₦450,000/month (stored internally as annualSalaryMinor = salary * 1200 kobo).",
+            "description": "Bulk import employees from CSV during onboarding. Note: salary column is MONTHLY salary in whole Naira (NGN), e.g. 450000 = \u20a6450,000/month (stored internally as annualSalaryMinor = salary * 1200 kobo).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"csv\": \"fullName,email,department,jobTitle,employmentType,salary,startDate\\nJohn Doe,john@acme.com,Engineering,Software Engineer,FULL_TIME,500000,2026-01-01\"\n}"
@@ -3740,7 +3740,7 @@
                 "compensation"
               ]
             },
-            "description": "Set or update an employee compensation record. All monetary amounts (basicSalary, housingAllowance, transportAllowance, otherAllowances) MUST be sent in KOBO (e.g. ₦300,000 = 30000000). Accessible by BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+            "description": "Set or update an employee compensation record. All monetary amounts (basicSalary, housingAllowance, transportAllowance, otherAllowances) MUST be sent in KOBO (e.g. \u20a6300,000 = 30000000). Accessible by BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
           },
           "response": [
             {
@@ -5032,7 +5032,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": [\n    {\n      \"id\": \"TRS-NTA-2026\",\n      \"country\": \"NG\",\n      \"name\": \"Nigeria Tax Act 2025/2026 (NTA)\",\n      \"effectiveFrom\": \"2026-01-01T00:00:00.000Z\",\n      \"effectiveTo\": null,\n      \"isDefault\": true,\n      \"rentReliefPercentage\": 0.2,\n      \"rentReliefCap\": 500000,\n      \"pensionEmployeeRate\": 0.08,\n      \"pensionEmployerRate\": 0.1,\n      \"pensionBasisFields\": \"BASIC,HOUSING,TRANSPORT\",\n      \"nhfRate\": 0.025,\n      \"nhfBasisField\": \"BASIC\",\n      \"taxFreeThreshold\": 800000,\n      \"taxRules\": [\n        {\n          \"id\": \"TR-NTA-1\",\n          \"bandOrder\": 1,\n          \"bandName\": \"First ₦800,000\",\n          \"lowerLimit\": 0,\n          \"upperLimit\": 800000,\n          \"taxRate\": 0\n        },\n        {\n          \"id\": \"TR-NTA-2\",\n          \"bandOrder\": 2,\n          \"bandName\": \"Next ₦2,200,000\",\n          \"lowerLimit\": 800000,\n          \"upperLimit\": 3000000,\n          \"taxRate\": 0.15\n        }\n      ]\n    }\n  ]\n}"
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": [\n    {\n      \"id\": \"TRS-NTA-2026\",\n      \"country\": \"NG\",\n      \"name\": \"Nigeria Tax Act 2025/2026 (NTA)\",\n      \"effectiveFrom\": \"2026-01-01T00:00:00.000Z\",\n      \"effectiveTo\": null,\n      \"isDefault\": true,\n      \"rentReliefPercentage\": 0.2,\n      \"rentReliefCap\": 500000,\n      \"pensionEmployeeRate\": 0.08,\n      \"pensionEmployerRate\": 0.1,\n      \"pensionBasisFields\": \"BASIC,HOUSING,TRANSPORT\",\n      \"nhfRate\": 0.025,\n      \"nhfBasisField\": \"BASIC\",\n      \"taxFreeThreshold\": 800000,\n      \"taxRules\": [\n        {\n          \"id\": \"TR-NTA-1\",\n          \"bandOrder\": 1,\n          \"bandName\": \"First \u20a6800,000\",\n          \"lowerLimit\": 0,\n          \"upperLimit\": 800000,\n          \"taxRate\": 0\n        },\n        {\n          \"id\": \"TR-NTA-2\",\n          \"bandOrder\": 2,\n          \"bandName\": \"Next \u20a62,200,000\",\n          \"lowerLimit\": 800000,\n          \"upperLimit\": 3000000,\n          \"taxRate\": 0.15\n        }\n      ]\n    }\n  ]\n}"
             }
           ]
         },
@@ -5789,9 +5789,23 @@
                     }
                   ]
                 },
-                "description": "Get directory listing of employees with search and pagination."
+                "description": "Get directory listing of employees with search and pagination. Includes hireSource (\"INCRUITIN\" or null) and incruitinJobTitle (string or null) for employees hired via Hiring (by Incruitin)."
               },
-              "response": []
+              "response": [
+                {
+                  "name": "200 OK - Employee Directory",
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": \"emp-123\",\n        \"employeeNumber\": \"ACME-EMP-0001\",\n        \"fullName\": \"Emeka Obi\",\n        \"email\": \"emeka.obi@acme.com\",\n        \"avatarInitials\": \"EO\",\n        \"jobTitle\": \"Quality Control Supervisor\",\n        \"departmentId\": \"dep-ops\",\n        \"managerId\": \"emp-mgr-1\",\n        \"employmentType\": \"Full-time\",\n        \"employmentStatus\": \"onboarding\",\n        \"startDate\": \"2027-01-15\",\n        \"hireSource\": \"INCRUITIN\",\n        \"incruitinJobTitle\": \"Quality Control Supervisor\"\n      }\n    ],\n    \"page\": 1,\n    \"pageSize\": 25,\n    \"total\": 1\n  }\n}"
+                }
+              ]
             },
             {
               "name": "Create Employee",
@@ -5856,7 +5870,7 @@
                       "value": "application/json"
                     }
                   ],
-                  "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"emp-123\",\n    \"employeeId\": \"UDU-EMP-0001\",\n    \"fullName\": \"Ada Lovelace\",\n    \"email\": \"ada@acme.com\",\n    \"status\": \"ACTIVE\",\n    \"jobTitle\": \"Lead Engineer\",\n    \"employmentType\": \"FULL_TIME\",\n    \"pfaCode\": \"0025\",\n    \"pensionProvider\": \"Stanbic IBTC Pension Managers\",\n    \"pensionRsaNumber\": \"PEN100234567890\",\n    \"tin\": \"12345678-0001\",\n    \"personal\": {\n      \"firstName\": \"Ada\",\n      \"lastName\": \"Lovelace\",\n      \"phone\": \"+2348012345678\"\n    },\n    \"employment\": {\n      \"jobTitle\": \"Lead Engineer\",\n      \"department\": \"Engineering\",\n      \"employmentType\": \"FULL_TIME\",\n      \"status\": \"ACTIVE\"\n    },\n    \"financial\": {\n      \"bankName\": \"GTBank\",\n      \"bankCode\": \"058\",\n      \"bankAccountLast4\": \"1234\",\n      \"pfaCode\": \"0025\",\n      \"pensionProvider\": \"Stanbic IBTC Pension Managers\",\n      \"pensionRsaNumber\": \"PEN100234567890\",\n      \"tin\": \"12345678-0001\"\n    }\n  }\n}"
+                  "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"emp-123\",\n    \"employeeId\": \"UDU-EMP-0001\",\n    \"fullName\": \"Ada Lovelace\",\n    \"email\": \"ada@acme.com\",\n    \"status\": \"ACTIVE\",\n    \"jobTitle\": \"Lead Engineer\",\n    \"employmentType\": \"FULL_TIME\",\n    \"hireSource\": \"INCRUITIN\",\n    \"incruitinJobTitle\": \"Lead Engineer\",\n    \"pfaCode\": \"0025\",\n    \"pensionProvider\": \"Stanbic IBTC Pension Managers\",\n    \"pensionRsaNumber\": \"PEN100234567890\",\n    \"tin\": \"12345678-0001\",\n    \"personal\": {\n      \"firstName\": \"Ada\",\n      \"lastName\": \"Lovelace\",\n      \"phone\": \"+2348012345678\"\n    },\n    \"employment\": {\n      \"jobTitle\": \"Lead Engineer\",\n      \"department\": \"Engineering\",\n      \"employmentType\": \"FULL_TIME\",\n      \"status\": \"ACTIVE\"\n    },\n    \"financial\": {\n      \"bankName\": \"GTBank\",\n      \"bankCode\": \"058\",\n      \"bankAccountLast4\": \"1234\",\n      \"pfaCode\": \"0025\",\n      \"pensionProvider\": \"Stanbic IBTC Pension Managers\",\n      \"pensionRsaNumber\": \"PEN100234567890\",\n      \"tin\": \"12345678-0001\"\n    }\n  }\n}"
                 },
                 {
                   "name": "404 Not Found",
@@ -10549,7 +10563,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"notes\": \"Customer transferred ₦20,000 directly via Zenith Bank wire Ref ZN-882194\"\n}",
+              "raw": "{\n  \"notes\": \"Customer transferred \u20a620,000 directly via Zenith Bank wire Ref ZN-882194\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10681,7 +10695,7 @@
     },
     {
       "name": "Billing & Subscriptions",
-      "description": "Self-serve ₦ subscription management, Bachs checkout integration, invoice payments, and plan entitlement enforcement (HTTP 402).",
+      "description": "Self-serve \u20a6 subscription management, Bachs checkout integration, invoice payments, and plan entitlement enforcement (HTTP 402).",
       "item": [
         {
           "name": "Get Billing Status",
@@ -11347,6 +11361,1294 @@
               "code": 403,
               "_postman_previewlanguage": "json",
               "body": "{\n  \"statusCode\": 403,\n  \"message\": \"Forbidden resource\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hiring (Incruitin)",
+      "description": "StackHR x Incruitin Recruitment Integration (Core v1): client account provisioning, 60-second one-time sign-in links, user role access management, org/manager sync, live recruitment activity feed, and signed Incruitin webhook receiver.",
+      "item": [
+        {
+          "name": "Get Hiring Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/hiring/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "status"
+              ]
+            },
+            "description": "Returns whether Hiring (by Incruitin) is enabled for the active organization, verification status, careers page URL, and whether the calling user can open Hiring. `account` is `null` before Hiring is set up, and `userAccess.role` / `userAccess.status` are `null` until the user has an IncruitinUserLink. Roles: any authenticated org member."
+          },
+          "response": [
+            {
+              "name": "200 OK - Connected",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"enabled\": true,\n    \"mockMode\": false,\n    \"account\": {\n      \"id\": \"01950000-0000-7000-8000-000000000001\",\n      \"incruitinAccountId\": \"6f1d2c0a-3b9e-4c7d-9a51-2e8f7b6c4d10\",\n      \"status\": \"ACTIVE\",\n      \"companyVerified\": true,\n      \"careersPageUrl\": \"https://acmefoods.incruitin.com\",\n      \"workEmailDomain\": \"acmefoods.com\",\n      \"lastOrgSyncedAt\": \"2026-12-06T12:00:00.000Z\"\n    },\n    \"userAccess\": {\n      \"canOpenHiring\": true,\n      \"role\": \"owner\",\n      \"status\": \"ACTIVE\"\n    }\n  }\n}"
+            },
+            {
+              "name": "200 OK - Not Enabled",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"enabled\": false,\n    \"mockMode\": true,\n    \"account\": null,\n    \"userAccess\": {\n      \"canOpenHiring\": false,\n      \"role\": null,\n      \"status\": null\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Enable Hiring (Provision Incruitin Account)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workEmailDomain\": \"acmefoods.com\",\n  \"country\": \"Nigeria\",\n  \"state\": \"Lagos\",\n  \"city\": \"Ikeja\",\n  \"website\": \"https://acmefoods.com\",\n  \"timezone\": \"Africa/Lagos\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/hiring/enable",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "enable"
+              ]
+            },
+            "description": "Creates an isolated Incruitin account for the active organization with the calling named user as first Owner and pushes an initial departments/managers snapshot. All request body fields are optional (`{}` is valid; defaults: `workEmailDomain` inferred from caller email, `country: \"Nigeria\"`, `timezone: \"Africa/Lagos\"`). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN (named personal work email only; never shared inboxes or StackHR staff)."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/hiring/enable",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "hiring",
+                    "enable"
+                  ]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"enabled\": true,\n    \"mockMode\": true,\n    \"account\": {\n      \"id\": \"01950000-0000-7000-8000-000000000001\",\n      \"incruitinAccountId\": \"6f1d2c0a-3b9e-4c7d-9a51-2e8f7b6c4d10\",\n      \"status\": \"ACTIVE\",\n      \"companyVerified\": false,\n      \"careersPageUrl\": null,\n      \"workEmailDomain\": \"acmefoods.com\",\n      \"lastOrgSyncedAt\": \"2026-12-06T12:00:00.000Z\"\n    },\n    \"userAccess\": {\n      \"canOpenHiring\": true,\n      \"role\": \"owner\",\n      \"status\": \"ACTIVE\"\n    }\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request - Shared Inbox Rejected",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Please enable Hiring from a named personal work email rather than a shared inbox (e.g. info@ or hr@)\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Mint One-Time Sign-In Link",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"next\": \"/jobs\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/hiring/login-link",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "login-link"
+              ]
+            },
+            "description": "Mints a 60-second single-use Incruitin sign-in URL (token after #t=). `next` is optional and defaults to `\"/jobs\"`. Auto-provisions BUSINESS_OWNER, BUSINESS_ADMIN, and HR_ADMIN on first visit; MANAGER requires explicit grant. Rate-limited to 10/min per user."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"url\": \"https://incruitin.com/partner-login#t=Zq3...\",\n    \"expiresAt\": \"2026-12-06T12:01:00.000Z\"\n  }\n}"
+            },
+            {
+              "name": "403 Forbidden - No Access",
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Employees do not have access to Hiring\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Hiring Activity Feed",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/hiring/activity?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "activity"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Returns recent Incruitin lifecycle events (job.published, application.screened, candidate.stage_changed, candidate.hired, job.closed, etc.) for the active organization. Raw candidate PII is stripped; only a safe `summary` object is returned. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN, MANAGER (active link required)."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": \"01950000-0000-7000-8000-000000000101\",\n        \"eventId\": \"evt_01JG3V000001\",\n        \"eventType\": \"candidate.hired\",\n        \"subjectType\": \"candidate\",\n        \"subjectId\": \"e5a70000-0000-4000-8000-000000000001\",\n        \"sequence\": 9,\n        \"occurredAt\": \"2027-01-05T08:00:00.000Z\",\n        \"status\": \"PROCESSED\",\n        \"summary\": {\n          \"jobTitle\": \"Quality Control Supervisor\",\n          \"stageName\": \"Hired\",\n          \"status\": \"hired\"\n        }\n      },\n      {\n        \"id\": \"01950000-0000-7000-8000-000000000100\",\n        \"eventId\": \"evt_01JG3V000000\",\n        \"eventType\": \"job.published\",\n        \"subjectType\": \"job\",\n        \"subjectId\": \"9c3e0000-0000-4000-8000-000000000001\",\n        \"sequence\": 1,\n        \"occurredAt\": \"2026-12-20T09:15:00.000Z\",\n        \"status\": \"PROCESSED\",\n        \"summary\": {\n          \"jobTitle\": \"Quality Control Supervisor\",\n          \"status\": \"published\",\n          \"publicUrl\": \"https://acmefoods.incruitin.com/jobs/quality-control-supervisor\"\n        }\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "403 Forbidden - Manager Without Hiring Access",
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"You do not have active Hiring access for this organization\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "List Users With Hiring Access",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/hiring/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "users"
+              ]
+            },
+            "description": "Lists organization users who currently have Hiring access (ACTIVE or LINK_PENDING; excludes REMOVED links). Returns an empty `items` array when no users have been linked yet. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": \"01950000-0000-7000-8000-000000000010\",\n        \"userId\": \"usr-101\",\n        \"incruitinUserId\": \"inc-usr-001\",\n        \"name\": \"Bisi Adewale\",\n        \"email\": \"bisi.adewale@acmefoods.com\",\n        \"role\": \"owner\",\n        \"status\": \"ACTIVE\",\n        \"createdAt\": \"2026-12-06T12:00:00.000Z\",\n        \"updatedAt\": \"2026-12-06T12:00:00.000Z\"\n      },\n      {\n        \"id\": \"01950000-0000-7000-8000-000000000011\",\n        \"userId\": \"usr-123\",\n        \"incruitinUserId\": \"inc-usr-002\",\n        \"name\": \"Tunde Bello\",\n        \"email\": \"tunde.bello@acmefoods.com\",\n        \"role\": \"staff\",\n        \"status\": \"LINK_PENDING\",\n        \"createdAt\": \"2026-12-06T12:10:00.000Z\",\n        \"updatedAt\": \"2026-12-06T12:10:00.000Z\"\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "403 Forbidden",
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Insufficient permissions\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Grant User Hiring Access",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"staff\",\n  \"switches\": {\n    \"canMoveCandidates\": true,\n    \"canPublishJobs\": false\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/hiring/users/:userId/access",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "users",
+                ":userId",
+                "access"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "usr-123"
+                }
+              ]
+            },
+            "description": "Grants or updates a Manager/Admin user's access in Incruitin. Both `role` (`\"admin\" | \"staff\"`, defaults from org role) and `switches` (optional staff permission flags; only used when `role` is `\"staff\"`) are optional (`{}` is valid). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"staff\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/hiring/users/:userId/access",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "hiring",
+                    "users",
+                    ":userId",
+                    "access"
+                  ],
+                  "variable": [
+                    {
+                      "key": "userId",
+                      "value": "usr-123"
+                    }
+                  ]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000011\",\n    \"organizationId\": \"org_51f3\",\n    \"userId\": \"usr-123\",\n    \"incruitinUserId\": \"inc-usr-002\",\n    \"role\": \"staff\",\n    \"status\": \"ACTIVE\",\n    \"createdAt\": \"2026-12-06T12:10:00.000Z\",\n    \"updatedAt\": \"2026-12-06T12:10:00.000Z\"\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request - Employee Role Rejected",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Standard employees cannot be granted Hiring access; promote to Manager or HR Admin first\",\n  \"data\": null\n}"
+            },
+            {
+              "name": "404 Not Found - Member Not Found",
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Organization member not found\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Revoke User Hiring Access",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/hiring/users/:userId/access",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "users",
+                ":userId",
+                "access"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "usr-123"
+                }
+              ]
+            },
+            "description": "Removes a non-owner user from the organization Incruitin account. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"revoked\": true,\n    \"userId\": \"usr-123\"\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request - Cannot Remove Owner",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Cannot remove the Hiring account Owner. Transfer ownership in Incruitin first.\",\n  \"data\": null\n}"
+            },
+            {
+              "name": "404 Not Found - No Active Access",
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"User does not have active Hiring access\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Sync Org Structure (Departments & Managers)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/hiring/org-sync",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "org-sync"
+              ]
+            },
+            "description": "Pushes a full snapshot of StackHR departments and active managers (names & titles only, no contact details) to Incruitin. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"unitsCount\": 5,\n    \"peopleCount\": 24,\n    \"syncedAt\": \"2026-12-06T12:00:00.000Z\"\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request - Hiring Not Active",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Hiring is not active for this organization\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Disconnect Hiring",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/hiring/disconnect",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "disconnect"
+              ]
+            },
+            "description": "Unlinks the organization from Incruitin. Roles: BUSINESS_OWNER, BUSINESS_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"disconnected\": true\n  }\n}"
+            },
+            {
+              "name": "404 Not Found - Not Connected",
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Hiring is not currently connected\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Incruitin Webhook Receiver (Server-to-Server)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Incruitin-Signature",
+                "value": "t=1765000000,v1=<hex_hmac_sha256>"
+              },
+              {
+                "key": "Incruitin-Event-Id",
+                "value": "evt_01JG3V000001"
+              },
+              {
+                "key": "Incruitin-Event-Type",
+                "value": "candidate.hired"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"evt_01JG3V000001\",\n  \"type\": \"candidate.hired\",\n  \"api_version\": \"v1\",\n  \"occurred_at\": \"2027-01-05T08:00:00.000Z\",\n  \"account_id\": \"6f1d2c0a-3b9e-4c7d-9a51-2e8f7b6c4d10\",\n  \"external_org_id\": \"org_51f3\",\n  \"subject\": {\n    \"type\": \"candidate\",\n    \"id\": \"e5a70000-0000-4000-8000-000000000001\",\n    \"sequence\": 9\n  },\n  \"data\": {\n    \"hire_id\": \"h8b20000-0000-4000-8000-000000000001\",\n    \"job_id\": \"9c3e0000-0000-4000-8000-000000000001\",\n    \"person\": {\n      \"first_name\": \"Emeka\",\n      \"last_name\": \"Obi\",\n      \"email\": \"emeka.obi@example.com\",\n      \"phone\": \"+2348000000000\"\n    },\n    \"role\": {\n      \"job_title\": \"Quality Control Supervisor\",\n      \"employment_type\": \"full_time\",\n      \"start_date\": \"2027-01-15\",\n      \"work_location\": \"Ikeja, Lagos\"\n    },\n    \"documents\": [\n      {\n        \"kind\": \"cv\",\n        \"filename\": \"Emeka Obi CV.pdf\",\n        \"content_type\": \"application/pdf\",\n        \"link\": \"POST /partner/v1/accounts/6f1d2c0a/jobs/9c3e/candidates/e5a7/cv-link\"\n      }\n    ]\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/hiring/webhooks/incruitin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "hiring",
+                "webhooks",
+                "incruitin"
+              ]
+            },
+            "description": "Public server-to-server webhook endpoint verified by HMAC-SHA256 (Incruitin-Signature) with 300s replay window. Responds 200 OK within <10s and imports candidate CV asynchronously."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"received\": true,\n    \"status\": \"PROCESSED\",\n    \"eventId\": \"evt_01JG3V000001\"\n  }\n}"
+            },
+            {
+              "name": "401 Unauthorized - Invalid Signature",
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Invalid Incruitin webhook signature\",\n  \"data\": null\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tax Remittance (Interswitch IC360)",
+      "description": "Statutory Tax & PAYE Remittance via Interswitch Corporate360 (IC360 / QTC Core Services). Includes Tax biller/payment-item discovery, org BTIN & default IRS biller config, payroll-linked PAYE and standalone tax remittance checkout URL generation, dual-track callback/receipt confirmation, and StackHR Admin IC360 client setup.",
+      "item": [
+        {
+          "name": "Get Tax Biller Categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "categories"
+              ]
+            },
+            "description": "Returns cached Tax biller categories (Federal Govt, State Tax / PAYE, Local Government Taxes). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"items\": [\n      {\n        \"id\": 1,\n        \"name\": \"Tax\",\n        \"shortName\": \"Tax\",\n        \"subCategories\": [\n          { \"id\": 128, \"name\": \"Federal Govt\", \"shortName\": \"FederalGovt\" },\n          { \"id\": 110, \"name\": \"Local Government Taxes\", \"shortName\": \"LGT\" },\n          { \"id\": 129, \"name\": \"State Tax\", \"shortName\": \"StateTax\" }\n        ]\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List Tax Billers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/billers?subCategoryId=129",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "billers"
+              ],
+              "query": [
+                {
+                  "key": "subCategoryId",
+                  "value": "129",
+                  "description": "Optional subcategory ID (129=State Tax, 128=Federal Govt, 110=LGT)"
+                }
+              ]
+            },
+            "description": "Lists Tax billers (State IRS, FIRS/NRS, Local Govt) with billerId and billerCode. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"items\": [\n      {\n        \"billerId\": \"34001\",\n        \"billerCode\": \"34001LIRS\",\n        \"name\": \"Lagos State Internal Revenue Service (LIRS)\",\n        \"shortName\": \"LIRS\",\n        \"categoryId\": 1,\n        \"subCategoryId\": 129,\n        \"stateCode\": \"LA\"\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Biller Payment Items",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/billers/:billerId/payment-items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "billers",
+                ":billerId",
+                "payment-items"
+              ],
+              "variable": [
+                {
+                  "key": "billerId",
+                  "value": "34001"
+                }
+              ]
+            },
+            "description": "Returns cached payment items (e.g. PAYE, WHT, CIT, VAT) for a numeric billerId. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"billerId\": \"34001\",\n    \"items\": [\n      {\n        \"id\": 1001,\n        \"name\": \"PAYE (Pay As You Earn)\",\n        \"paymentItemCode\": \"0534001001\",\n        \"isEnabled\": true,\n        \"isFixedAmount\": false,\n        \"minimumAmountAllowed\": 100,\n        \"maximumAmountAllowed\": 500000000,\n        \"billerId\": 34001\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request - Invalid Biller ID",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"billerId must be a valid numeric identifier\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Org Tax Remittance Config",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "config"
+              ]
+            },
+            "description": "Returns the active organization's Business TIN (taxId) and default State IRS biller & PAYE payment item preferences. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"taxId\": \"5676888999\",\n    \"defaultBillerId\": \"34001\",\n    \"defaultBillerCode\": \"34001LIRS\",\n    \"defaultBillerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n    \"defaultPaymentItemCode\": \"0534001001\",\n    \"defaultPaymentItemName\": \"PAYE (Pay As You Earn)\",\n    \"stateCode\": \"LA\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Org Tax Remittance Config",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taxId\": \"5676888999\",\n  \"defaultBillerId\": \"34001\",\n  \"defaultBillerCode\": \"34001LIRS\",\n  \"defaultBillerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n  \"defaultPaymentItemCode\": \"0534001001\",\n  \"defaultPaymentItemName\": \"PAYE (Pay As You Earn)\",\n  \"stateCode\": \"LA\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "config"
+              ]
+            },
+            "description": "Updates organization Business TIN (taxId) and/or default State IRS biller & PAYE payment item. All fields are optional. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"taxId\": \"5676888999\",\n    \"defaultBillerId\": \"34001\",\n    \"defaultBillerCode\": \"34001LIRS\",\n    \"defaultBillerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n    \"defaultPaymentItemCode\": \"0534001001\",\n    \"defaultPaymentItemName\": \"PAYE (Pay As You Earn)\",\n    \"stateCode\": \"LA\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Initiate PAYE Remittance From Payroll Run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "paye-run-2026-12-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/from-payroll/:payrollRunId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                "from-payroll",
+                ":payrollRunId"
+              ],
+              "variable": [
+                {
+                  "key": "payrollRunId",
+                  "value": "run-123"
+                }
+              ]
+            },
+            "description": "Creates a PAYE tax remittance for an APPROVED/EXECUTED/RECONCILED payroll run using server-computed PayrollRun.totalTax and returns the Interswitch Corporate360 hosted checkoutUrl. Requires `Idempotency-Key` header and `payeRemittance` plan entitlement. All body fields are optional when org tax defaults are configured. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"remittance\": {\n      \"id\": \"01950000-0000-7000-8000-000000000201\",\n      \"organizationId\": \"org-1\",\n      \"payrollRunId\": \"run-123\",\n      \"taxCategory\": \"STATE_TAX\",\n      \"billerId\": \"34001\",\n      \"billerCode\": \"34001LIRS\",\n      \"billerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n      \"paymentItemCode\": \"0534001001\",\n      \"paymentItemName\": \"PAYE (Pay As You Earn)\",\n      \"customerId\": \"5676888999\",\n      \"amountNaira\": 236506,\n      \"currency\": \"NGN\",\n      \"periodMonth\": 12,\n      \"periodYear\": 2026,\n      \"reference\": \"tax_paye_202612_a1b2c3d4\",\n      \"status\": \"PENDING_PAYMENT\"\n    },\n    \"checkoutUrl\": \"https://corporate360.interswitchgroup.com/tax/pay?billerCode=34001LIRS&paymentItemCode=0534001001&amount=236506&customerId=5676888999&uniqueClientId=MOCK_STACKHR_IC360_CLIENT_001\"\n  }\n}"
+            },
+            {
+              "name": "402 Payment Required - Plan Upgrade Needed",
+              "status": "Payment Required",
+              "code": 402,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Upgrade your plan to use PAYE remittance\",\n  \"data\": null\n}"
+            },
+            {
+              "name": "409 Conflict - Duplicate PAYE Remittance",
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"An active or paid PAYE remittance already exists for this payroll run\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Initiate Standalone Tax Remittance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "tax-standalone-2026-12-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taxCategory\": \"FEDERAL_GOVT\",\n  \"billerId\": \"35001\",\n  \"billerCode\": \"35001FIRS\",\n  \"billerName\": \"Federal Inland Revenue Service (FIRS / NRS)\",\n  \"paymentItemCode\": \"0535001002\",\n  \"paymentItemName\": \"Value Added Tax (VAT)\",\n  \"amountNaira\": 150000,\n  \"periodMonth\": 12,\n  \"periodYear\": 2026\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances"
+              ]
+            },
+            "description": "Creates a standalone Federal, State, or Local Government tax remittance and returns the Interswitch Corporate360 checkoutUrl. Requires `Idempotency-Key` header and `payeRemittance` plan entitlement. `customerId` is optional if Organization.taxId is set. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"remittance\": {\n      \"id\": \"01950000-0000-7000-8000-000000000202\",\n      \"taxCategory\": \"FEDERAL_GOVT\",\n      \"billerCode\": \"35001FIRS\",\n      \"paymentItemCode\": \"0535001002\",\n      \"amountNaira\": 150000,\n      \"status\": \"PENDING_PAYMENT\"\n    },\n    \"checkoutUrl\": \"https://corporate360.interswitchgroup.com/tax/pay?billerCode=35001FIRS&paymentItemCode=0535001002&amount=150000&customerId=5676888999&uniqueClientId=MOCK_STACKHR_IC360_CLIENT_001\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List Tax Remittances",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Lists tax remittances for the active organization, optionally filtered by status or payrollRunId. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": \"01950000-0000-7000-8000-000000000201\",\n        \"reference\": \"tax_paye_202612_a1b2c3d4\",\n        \"billerName\": \"Lagos State Internal Revenue Service (LIRS)\",\n        \"paymentItemName\": \"PAYE (Pay As You Earn)\",\n        \"amountNaira\": 236506,\n        \"status\": \"PENDING_PAYMENT\"\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Tax Remittance Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "01950000-0000-7000-8000-000000000201"
+                }
+              ]
+            },
+            "description": "Retrieves a single tax remittance record by ID. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"reference\": \"tax_paye_202612_a1b2c3d4\",\n    \"status\": \"PENDING_PAYMENT\",\n    \"amountNaira\": 236506\n  }\n}"
+            },
+            {
+              "name": "404 Not Found",
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Tax remittance not found\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Record Interswitch Redirect Callback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"providerTransactionRef\": \"ISW-TXN-20261207001\",\n  \"responseCode\": \"00\",\n  \"status\": \"SUCCESS\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/:id/callback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                ":id",
+                "callback"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "01950000-0000-7000-8000-000000000201"
+                }
+              ]
+            },
+            "description": "Records redirect query params returned from Interswitch Corporate360. Security (TSEC-01): transitions status to CALLBACK_RECEIVED only (never blindly marks PAID without server-side verification or admin receipt confirmation). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"status\": \"CALLBACK_RECEIVED\",\n    \"providerTransactionRef\": \"ISW-TXN-20261207001\",\n    \"providerResponseCode\": \"00\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Confirm Tax Remittance (Receipt Attestation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"receiptNumber\": \"LIRS-REC-2026-00491\",\n  \"providerTransactionRef\": \"ISW-TXN-20261207001\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/:id/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                ":id",
+                "confirm"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "01950000-0000-7000-8000-000000000201"
+                }
+              ]
+            },
+            "description": "Explicitly confirms a tax remittance as PAID with a verified receipt number and logs an immutable AuditEvent. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"status\": \"PAID\",\n    \"receiptNumber\": \"LIRS-REC-2026-00491\",\n    \"confirmedByUserId\": \"usr-101\",\n    \"paidAt\": \"2026-12-07T19:00:00.000Z\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Cancel Unpaid Tax Remittance",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/:id/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                ":id",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "01950000-0000-7000-8000-000000000201"
+                }
+              ]
+            },
+            "description": "Cancels an unpaid tax remittance (rejects PAID remittances with 409 Conflict). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"status\": \"CANCELLED\"\n  }\n}"
+            },
+            {
+              "name": "409 Conflict - Already Paid",
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Cannot cancel a paid tax remittance\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "[Platform Admin] Get Interswitch Client Record",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/stackhr-admin/interswitch/client",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stackhr-admin",
+                "interswitch",
+                "client"
+              ]
+            },
+            "description": "Retrieves StackHR's platform Interswitch IC360 third-party client configuration. Roles: STACKHR_ADMIN only."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"client\": {\n      \"businessId\": 10001,\n      \"businessName\": \"StackHR Technologies Ltd\",\n      \"uniqueClientId\": \"MOCK_STACKHR_IC360_CLIENT_001\",\n      \"redirectUrl\": \"https://app.stackhr.app/compliance/tax-remittance/callback\",\n      \"alternateEmail\": \"finance@stackhr.app\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "[Platform Admin] Upsert Interswitch Redirect URL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"redirectUrl\": \"https://app.stackhr.app/compliance/tax-remittance/callback\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/stackhr-admin/interswitch/client/redirect-url",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stackhr-admin",
+                "interswitch",
+                "client",
+                "redirect-url"
+              ]
+            },
+            "description": "Registers/updates StackHR's redirect URL on Interswitch IC360. Enforces HTTPS and StackHR allowed-origin validation (TSEC-02). Roles: STACKHR_ADMIN only."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"mockMode\": true,\n    \"updatedBy\": \"usr-admin-1\",\n    \"client\": {\n      \"uniqueClientId\": \"MOCK_STACKHR_IC360_CLIENT_001\",\n      \"redirectUrl\": \"https://app.stackhr.app/compliance/tax-remittance/callback\"\n    }\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request - Untrusted Origin",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"redirectUrl origin (https://evil.example.com) is not in StackHR's allowed origins\",\n  \"data\": null\n}"
             }
           ]
         }
