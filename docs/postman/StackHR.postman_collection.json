@@ -11491,6 +11491,32 @@
                 }
               ],
               "body": "{\n  \"success\": false,\n  \"message\": \"Please enable Hiring from a named personal work email rather than a shared inbox (e.g. info@ or hr@)\",\n  \"data\": null\n}"
+            },
+            {
+              "name": "409 Conflict - Email Already In Use",
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Your email already has an Incruitin account. Check your inbox for an email from Incruitin to approve linking it to StackHR.\",\n  \"data\": null,\n  \"error\": {\n    \"error\": \"ConflictException\",\n    \"statusCode\": 409,\n    \"code\": \"email_in_use\",\n    \"details\": {\n      \"reason\": \"email_in_use\"\n    }\n  }\n}"
+            },
+            {
+              "name": "409 Conflict - Domain Taken",
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"This company email domain is already verified on another Incruitin account. Contact support to link accounts.\",\n  \"data\": null,\n  \"error\": {\n    \"error\": \"ConflictException\",\n    \"statusCode\": 409,\n    \"code\": \"domain_taken\",\n    \"details\": {\n      \"reason\": \"domain_taken\"\n    }\n  }\n}"
             }
           ]
         },

@@ -1,3 +1,5 @@
+import type { EntitlementsService } from '../../billing/entitlements.service';
+import { PlanUpgradeRequiredException } from '../../billing/plan-upgrade-required.exception';
 import type { PrismaService } from '../../database/prisma.service';
 import type { DocumentStorage } from '../../people/documents/document-storage';
 import type { IncruitinClient } from '../incruitin/incruitin.client';
@@ -6,12 +8,13 @@ import { IncruitinWebhookService } from './incruitin-webhook.service';
 
 describe('IncruitinWebhookService', () => {
   function setup() {
-    const prisma = {
+    const prisma: Record<string, any> = {
       incruitinWebhookEvent: {
         findUnique: jest.fn().mockResolvedValue(null),
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({ id: 'row-1' }),
         update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       incruitinAccount: {
         findUnique: jest.fn().mockResolvedValue({
@@ -21,15 +24,23 @@ describe('IncruitinWebhookService', () => {
         }),
         update: jest.fn().mockResolvedValue({}),
       },
+      organization: {
+        findUnique: jest.fn().mockResolvedValue({
+          slug: 'acme',
+          name: 'Acme Foods Ltd',
+        }),
+      },
       employee: {
         findUnique: jest.fn().mockResolvedValue(null),
         findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockResolvedValue({
           id: 'emp-new-1',
           fullName: 'Emeka Obi',
           jobTitle: 'Quality Control Supervisor',
         }),
         update: jest.fn().mockResolvedValue({}),
+        delete: jest.fn().mockResolvedValue({}),
       },
       department: {
         findFirst: jest.fn().mockResolvedValue({ id: 'dept-qa' }),
@@ -39,10 +50,18 @@ describe('IncruitinWebhookService', () => {
       },
       document: {
         create: jest.fn().mockResolvedValue({ id: 'doc-1' }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       auditEvent: {
         create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
       },
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
+        fn(prisma),
+      ),
+    };
+
+    const entitlements = {
+      assertCanAddEmployees: jest.fn().mockResolvedValue(undefined),
     };
 
     const incruitinClient = {
@@ -63,9 +82,17 @@ describe('IncruitinWebhookService', () => {
       prisma as unknown as PrismaService,
       incruitinClient as unknown as IncruitinClient,
       documentStorage,
+      entitlements as unknown as EntitlementsService,
     );
 
-    return { service, prisma, incruitinClient, documentStorage, storagePut };
+    return {
+      service,
+      prisma,
+      incruitinClient,
+      documentStorage,
+      storagePut,
+      entitlements,
+    };
   }
 
   it('creates PENDING_INVITATION employee with 0 salary on candidate.hired and maps freelance -> CONTRACT', async () => {
@@ -341,5 +368,181 @@ describe('IncruitinWebhookService', () => {
 
     expect(storagePut).not.toHaveBeenCalled();
     expect(prisma.document.create).not.toHaveBeenCalled();
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'hiring.cv_import_failed',
+        }),
+      }),
+    );
+  });
+
+  it('re-claims and processes a FAILED candidate.hired event on retry instead of returning DUPLICATE', async () => {
+    const { service, prisma } = setup();
+    const hireEnvelope: IncruitinEventEnvelope = {
+      id: 'evt_transient_1',
+      type: 'candidate.hired',
+      api_version: 'v1',
+      occurred_at: '2027-01-08T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      data: {
+        hire_id: 'hire_transient_1',
+        job_id: 'job_1',
+        person: {
+          first_name: 'Emeka',
+          last_name: 'Obi',
+          email: 'emeka.retry@example.com',
+        },
+        role: {
+          job_title: 'QA Supervisor',
+          employment_type: 'full_time',
+          start_date: '2027-02-01',
+        },
+      },
+    };
+
+    prisma.employee.create.mockRejectedValueOnce(new Error('connection reset'));
+    await expect(service.processEvent(hireEnvelope)).rejects.toThrow(
+      'connection reset',
+    );
+    expect(prisma.incruitinWebhookEvent.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'row-1' },
+        data: expect.objectContaining({ status: 'FAILED' }),
+      }),
+    );
+
+    prisma.incruitinWebhookEvent.findUnique.mockResolvedValueOnce({
+      id: 'row-1',
+      status: 'FAILED',
+    });
+    prisma.incruitinWebhookEvent.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const retryResult = await service.processEvent(hireEnvelope);
+    expect(retryResult.status).toBe('PROCESSED');
+    expect(prisma.employee.create).toHaveBeenCalledTimes(2);
+    expect(prisma.employee.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          employeeNumber: 'ACME-EMP-0001',
+        }),
+      }),
+    );
+  });
+
+  it('flags over-plan-limit hires via audit event without dropping or retry-looping the webhook', async () => {
+    const { service, prisma, entitlements } = setup();
+    entitlements.assertCanAddEmployees.mockRejectedValueOnce(
+      new PlanUpgradeRequiredException('Seat limit reached', {
+        feature: 'employees',
+        currentPlan: 'FREE',
+        requiredPlan: 'STARTER',
+      }),
+    );
+
+    const res = await service.processEvent({
+      id: 'evt_cap_1',
+      type: 'candidate.hired',
+      api_version: 'v1',
+      occurred_at: '2027-01-08T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      data: {
+        hire_id: 'hire_cap_1',
+        job_id: 'job_1',
+        person: {
+          first_name: 'Tola',
+          last_name: 'Ojo',
+          email: 'tola@example.com',
+        },
+        role: { job_title: 'Analyst' },
+      },
+    });
+
+    expect(res.status).toBe('PROCESSED');
+    expect(prisma.employee.create).toHaveBeenCalled();
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'hiring.hire_over_plan_limit',
+        }),
+      }),
+    );
+  });
+
+  it('reactivates a previously cancelled Incruitin pre-hire on re-hire (new hire_id)', async () => {
+    const { service, prisma } = setup();
+    prisma.employee.findFirst.mockResolvedValueOnce({
+      id: 'emp-cancelled-1',
+      fullName: 'Emeka Obi',
+      status: 'OFFBOARDED',
+      hireSource: 'INCRUITIN',
+      userId: null,
+      invitationAcceptedAt: null,
+    });
+
+    const res = await service.processEvent({
+      id: 'evt_rehire_1',
+      type: 'candidate.hired',
+      api_version: 'v1',
+      occurred_at: '2027-01-09T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      data: {
+        hire_id: 'hire_new_2',
+        job_id: 'job_2',
+        person: {
+          first_name: 'Emeka',
+          last_name: 'Obi',
+          email: 'emeka.obi@example.com',
+        },
+        role: { job_title: 'Lead QA Supervisor' },
+      },
+    });
+
+    expect(res.status).toBe('PROCESSED');
+    expect(prisma.employee.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'emp-cancelled-1' },
+        data: expect.objectContaining({
+          status: 'PENDING_INVITATION',
+          incruitinHireId: 'hire_new_2',
+          jobTitle: 'Lead QA Supervisor',
+        }),
+      }),
+    );
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'hiring.candidate_rehired',
+        }),
+      }),
+    );
+  });
+
+  it('scrubs stored payloads and deletes cancelled pre-hire on candidate.erased', async () => {
+    const { service, prisma } = setup();
+    prisma.employee.findFirst.mockResolvedValueOnce({ id: 'emp-erased-1' });
+
+    const res = await service.processEvent({
+      id: 'evt_erased_1',
+      type: 'candidate.erased',
+      api_version: 'v1',
+      occurred_at: '2027-01-10T08:00:00.000Z',
+      account_id: 'inc-acct-1',
+      subject: { type: 'candidate', id: 'cand-erased-1', sequence: 10 },
+      data: {},
+    });
+
+    expect(res.status).toBe('PROCESSED');
+    expect(prisma.incruitinWebhookEvent.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { organizationId: 'org-1', subjectId: 'cand-erased-1' },
+      }),
+    );
+    expect(prisma.document.deleteMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', employeeId: 'emp-erased-1' },
+    });
+    expect(prisma.employee.delete).toHaveBeenCalledWith({
+      where: { id: 'emp-erased-1' },
+    });
   });
 });

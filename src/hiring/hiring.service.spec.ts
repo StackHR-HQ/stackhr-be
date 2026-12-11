@@ -3,6 +3,7 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import type { PrismaService } from '../database/prisma.service';
 import { HiringService } from './hiring.service';
 import type { IncruitinClient } from './incruitin/incruitin.client';
+import { IncruitinApiError } from './incruitin/incruitin.types';
 
 describe('HiringService', () => {
   const hrUser: AuthenticatedUser = {
@@ -41,9 +42,10 @@ describe('HiringService', () => {
         }),
       },
       department: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue([{ id: 'dept-1', name: 'Operations' }]),
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'dept-1', name: 'Operations', parentDepartmentId: null },
+          { id: 'dept-qa', name: 'QA', parentDepartmentId: 'dept-1' },
+        ]),
       },
       employee: {
         findMany: jest.fn().mockResolvedValue([
@@ -57,6 +59,7 @@ describe('HiringService', () => {
       },
       member: {
         findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([{ userId: 'usr-mgr-1' }]),
       },
       incruitinWebhookEvent: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -91,6 +94,8 @@ describe('HiringService', () => {
         expires_at: '2026-12-06T12:01:00Z',
       }),
       syncOrgStructure: jest.fn().mockResolvedValue(undefined),
+      removeUser: jest.fn().mockResolvedValue(undefined),
+      updateUser: jest.fn().mockResolvedValue(undefined),
       unlinkAccount: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -156,6 +161,11 @@ describe('HiringService', () => {
             external_id: 'dept-1',
             name: 'Operations',
             parent_external_id: null,
+          },
+          {
+            external_id: 'dept-qa',
+            name: 'QA',
+            parent_external_id: 'dept-1',
           },
         ],
         people: [
@@ -330,5 +340,94 @@ describe('HiringService', () => {
   it('returns an empty list from GET /hiring/users when no users have access yet', async () => {
     const { service } = setup();
     await expect(service.listUsers(hrUser)).resolves.toEqual({ items: [] });
+  });
+
+  it('includes machine-readable code and details.reason on 409 email_in_use / domain_taken', async () => {
+    const { service, incruitinClient } = setup();
+    incruitinClient.createAccount.mockRejectedValueOnce(
+      new IncruitinApiError(409, 'Email in use', 'email_in_use'),
+    );
+
+    await expect(service.enableHiring(hrUser, {})).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({
+        code: 'email_in_use',
+        details: { reason: 'email_in_use' },
+      }),
+    });
+
+    incruitinClient.createAccount.mockRejectedValueOnce(
+      new IncruitinApiError(409, 'Domain taken', 'domain_taken'),
+    );
+
+    await expect(service.enableHiring(hrUser, {})).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({
+        code: 'domain_taken',
+        details: { reason: 'domain_taken' },
+      }),
+    });
+  });
+
+  it('auto-revokes Incruitin seat when a StackHR member is removed or demoted to EMPLOYEE', async () => {
+    const { service, prisma, incruitinClient } = setup();
+    prisma.incruitinAccount.findUnique.mockResolvedValue({
+      id: 'acct-1',
+      incruitinAccountId: 'inc-acct-1',
+      status: 'ACTIVE',
+    });
+    prisma.incruitinUserLink.findUnique.mockResolvedValue({
+      id: 'link-2',
+      userId: 'usr-2',
+      incruitinUserId: 'inc-usr-2',
+      role: 'staff',
+      status: 'ACTIVE',
+    });
+
+    await service.handleMemberRemoved({
+      organizationId: 'org-1',
+      userId: 'usr-2',
+      actorUserId: 'usr-1',
+    });
+
+    expect(incruitinClient.removeUser).toHaveBeenCalledWith(
+      'inc-acct-1',
+      'inc-usr-2',
+    );
+    expect(prisma.incruitinUserLink.update).toHaveBeenCalledWith({
+      where: { id: 'link-2' },
+      data: { status: 'REMOVED' },
+    });
+  });
+
+  it('records owner_transfer_required audit alert if removed member is Incruitin owner', async () => {
+    const { service, prisma, incruitinClient } = setup();
+    prisma.incruitinAccount.findUnique.mockResolvedValue({
+      id: 'acct-1',
+      incruitinAccountId: 'inc-acct-1',
+      status: 'ACTIVE',
+    });
+    prisma.incruitinUserLink.findUnique.mockResolvedValue({
+      id: 'link-owner',
+      userId: 'usr-1',
+      incruitinUserId: 'inc-owner-1',
+      role: 'owner',
+      status: 'ACTIVE',
+    });
+
+    await service.handleMemberRemoved({
+      organizationId: 'org-1',
+      userId: 'usr-1',
+      actorUserId: 'usr-admin',
+    });
+
+    expect(incruitinClient.removeUser).not.toHaveBeenCalled();
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'hiring.owner_transfer_required',
+        }),
+      }),
+    );
   });
 });

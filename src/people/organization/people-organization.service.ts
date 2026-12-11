@@ -2,8 +2,10 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { AuthenticatedUser } from '../../auth/auth.types';
 import { requirePeopleOrganization } from '../common/people-access';
 import {
@@ -76,7 +78,10 @@ function toDepartment(
 
 @Injectable()
 export class PeopleOrganizationService {
-  constructor(private readonly tenant: TenantPrismaService) {}
+  constructor(
+    private readonly tenant: TenantPrismaService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {}
 
   listDepartments(user: AuthenticatedUser) {
     const organizationId = requirePeopleOrganization(user);
@@ -116,7 +121,11 @@ export class PeopleOrganizationService {
         movedInIds: input.memberIds,
         movedOutIds: [],
       });
-      return toDepartment(department, input.memberIds);
+      const result = toDepartment(department, input.memberIds);
+      this.eventEmitter?.emit('organization.structure.changed', {
+        organizationId,
+      });
+      return result;
     });
   }
 
@@ -168,7 +177,11 @@ export class PeopleOrganizationService {
         movedInIds: input.memberIds.filter((id) => !currentIds.includes(id)),
         movedOutIds: removedIds,
       });
-      return toDepartment(department, input.memberIds);
+      const result = toDepartment(department, input.memberIds);
+      this.eventEmitter?.emit('organization.structure.changed', {
+        organizationId,
+      });
+      return result;
     });
   }
 
@@ -192,6 +205,9 @@ export class PeopleOrganizationService {
         });
       }
       await client.department.delete({ where: { id: departmentId } });
+      this.eventEmitter?.emit('organization.structure.changed', {
+        organizationId,
+      });
       await this.recordDepartmentAudit(client, organizationId, user.id, {
         department: existing,
         action: 'deleted',

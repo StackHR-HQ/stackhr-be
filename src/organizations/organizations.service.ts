@@ -5,7 +5,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../../generated/prisma/client';
 import {
@@ -58,6 +60,7 @@ export class OrganizationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   private async recordAuditEvent(data: {
@@ -318,6 +321,13 @@ export class OrganizationsService {
         role: dto.role,
       },
     });
+    this.eventEmitter?.emit('organization.member.role_updated', {
+      organizationId,
+      userId: member.userId,
+      previousRole: member.role,
+      role: dto.role,
+      actorUserId: user.id,
+    });
     return updated;
   }
 
@@ -361,6 +371,11 @@ export class OrganizationsService {
       member.userId,
       organizationId,
     );
+    this.eventEmitter?.emit('organization.member.removed', {
+      organizationId,
+      userId: member.userId,
+      actorUserId: user.id,
+    });
     const memberLabel =
       member.user?.name ?? member.user?.email ?? member.userId;
     await this.recordAuditEvent({

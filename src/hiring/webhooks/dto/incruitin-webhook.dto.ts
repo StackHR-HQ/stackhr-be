@@ -71,4 +71,3 @@ export class IncruitinWebhookEnvelopeDto {
   @IsObject()
   data?: Record<string, unknown>;
 }
-

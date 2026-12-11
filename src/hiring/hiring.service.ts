@@ -1,10 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { USER_ROLES, USER_TYPES } from '../auth/auth.constants';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
@@ -45,6 +48,8 @@ const AUTO_PROVISION_ROLES = new Set<string>([
 
 @Injectable()
 export class HiringService {
+  private readonly logger = new Logger(HiringService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly incruitinClient: IncruitinClient,
@@ -153,6 +158,11 @@ export class HiringService {
       dto.workEmailDomain?.trim().toLowerCase() || emailDomain;
     const { firstName, lastName } = this.splitName(user.name);
 
+    const idempotencyKey =
+      existing?.status === 'UNLINKED'
+        ? `stk-prov-${organizationId}-${randomUUID().slice(0, 8)}`
+        : `stk-prov-${organizationId}`;
+
     let remote: IncruitinAccountResponse;
     try {
       remote = await this.incruitinClient.createAccount(
@@ -175,19 +185,25 @@ export class HiringService {
             timezone: dto.timezone || 'Africa/Lagos',
           },
         },
-        `stk-prov-${organizationId}`,
+        idempotencyKey,
       );
     } catch (err: unknown) {
       if (err instanceof IncruitinApiError) {
         if (err.reason === 'email_in_use') {
-          throw new ConflictException(
-            'Your email already has an Incruitin account. Check your inbox for an email from Incruitin to approve linking it to StackHR.',
-          );
+          throw new ConflictException({
+            message:
+              'Your email already has an Incruitin account. Check your inbox for an email from Incruitin to approve linking it to StackHR.',
+            code: 'email_in_use',
+            details: { reason: 'email_in_use' },
+          });
         }
         if (err.reason === 'domain_taken') {
-          throw new ConflictException(
-            'This company email domain is already verified on another Incruitin account. Contact support to link accounts.',
-          );
+          throw new ConflictException({
+            message:
+              'This company email domain is already verified on another Incruitin account. Contact support to link accounts.',
+            code: 'domain_taken',
+            details: { reason: 'domain_taken' },
+          });
         }
       }
       throw err;
@@ -567,16 +583,41 @@ export class HiringService {
         );
       }
 
-      const [departments, employees] = await Promise.all([
+      const managerMembers = this.prisma.member?.findMany
+        ? await this.prisma.member.findMany({
+            where: {
+              organizationId,
+              role: {
+                in: [
+                  USER_ROLES.BUSINESS_OWNER,
+                  USER_ROLES.BUSINESS_ADMIN,
+                  USER_ROLES.HR_ADMIN,
+                  USER_ROLES.MANAGER,
+                ],
+              },
+            },
+            select: { userId: true },
+          })
+        : [];
+      const managerUserIds = managerMembers.map((m) => m.userId);
+
+      const [departments, managers] = await Promise.all([
         this.prisma.department.findMany({
           where: { organizationId },
-          select: { id: true, name: true },
+          select: { id: true, name: true, parentDepartmentId: true },
           orderBy: { name: 'asc' },
         }),
         this.prisma.employee.findMany({
           where: {
             organizationId,
             status: { in: ['ACTIVE', 'ONBOARDING'] },
+            OR: [
+              { directReports: { some: {} } },
+              { departmentHeadOf: { some: {} } },
+              ...(managerUserIds.length > 0
+                ? [{ userId: { in: managerUserIds } }]
+                : []),
+            ],
           },
           select: {
             id: true,
@@ -592,9 +633,9 @@ export class HiringService {
         units: departments.map((dept) => ({
           external_id: dept.id,
           name: dept.name,
-          parent_external_id: null,
+          parent_external_id: dept.parentDepartmentId ?? null,
         })),
-        people: employees.map((emp) => ({
+        people: managers.map((emp) => ({
           external_id: emp.id,
           name: emp.fullName,
           title: emp.jobTitle,
@@ -740,6 +781,173 @@ export class HiringService {
     return summary;
   }
 
+  @OnEvent('organization.structure.changed')
+  async handleOrganizationStructureChanged(payload: {
+    organizationId: string;
+  }): Promise<void> {
+    if (!payload?.organizationId) return;
+    await runBypassingTenantContext(async () => {
+      const account = await this.prisma.incruitinAccount.findUnique({
+        where: { organizationId: payload.organizationId },
+        select: { status: true },
+      });
+      if (!account || account.status !== 'ACTIVE') {
+        return;
+      }
+      await this.syncOrgStructure(payload.organizationId);
+    }).catch((err: unknown) =>
+      this.logger.warn(
+        `Async Incruitin org sync after structure change failed for org ${payload.organizationId}: ${err instanceof Error ? err.message : String(err)}`,
+      ),
+    );
+  }
+
+  @OnEvent('organization.member.removed')
+  async handleMemberRemoved(payload: {
+    organizationId: string;
+    userId: string;
+    actorUserId: string;
+  }): Promise<void> {
+    await this.revokeSeatForOrganizationMember(
+      payload.organizationId,
+      payload.userId,
+      payload.actorUserId,
+      'member removed from organization',
+    );
+  }
+
+  @OnEvent('organization.member.role_updated')
+  async handleMemberRoleUpdated(payload: {
+    organizationId: string;
+    userId: string;
+    previousRole: string;
+    role: string;
+    actorUserId: string;
+  }): Promise<void> {
+    if (payload.role === USER_ROLES.EMPLOYEE) {
+      await this.revokeSeatForOrganizationMember(
+        payload.organizationId,
+        payload.userId,
+        payload.actorUserId,
+        'member demoted to EMPLOYEE',
+      );
+      return;
+    }
+
+    if (
+      AUTO_PROVISION_ROLES.has(payload.previousRole) &&
+      payload.role === USER_ROLES.MANAGER
+    ) {
+      await runBypassingTenantContext(async () => {
+        const [account, link] = await Promise.all([
+          this.prisma.incruitinAccount.findUnique({
+            where: { organizationId: payload.organizationId },
+          }),
+          this.prisma.incruitinUserLink.findUnique({
+            where: {
+              organizationId_userId: {
+                organizationId: payload.organizationId,
+                userId: payload.userId,
+              },
+            },
+          }),
+        ]);
+        if (
+          !account ||
+          account.status !== 'ACTIVE' ||
+          !link ||
+          link.status !== 'ACTIVE' ||
+          link.role === 'owner'
+        ) {
+          return;
+        }
+        await this.incruitinClient.updateUser(
+          account.incruitinAccountId,
+          link.incruitinUserId,
+          { role: 'staff' },
+        );
+        await this.prisma.incruitinUserLink.update({
+          where: { id: link.id },
+          data: { role: 'staff' },
+        });
+        await this.recordAuditEvent(
+          payload.organizationId,
+          payload.actorUserId,
+          'hiring.access_downgraded',
+          'incruitin_user_link',
+          link.id,
+          `Downgraded Incruitin seat for user ${payload.userId} to staff after role change to MANAGER`,
+          { targetUserId: payload.userId, role: 'staff' },
+        );
+      }).catch((err: unknown) =>
+        this.logger.error(
+          `Failed downgrading Incruitin seat for user ${payload.userId}: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
+    }
+  }
+
+  private async revokeSeatForOrganizationMember(
+    organizationId: string,
+    targetUserId: string,
+    actorUserId: string,
+    reason: string,
+  ): Promise<void> {
+    await runBypassingTenantContext(async () => {
+      const [account, link] = await Promise.all([
+        this.prisma.incruitinAccount.findUnique({
+          where: { organizationId },
+        }),
+        this.prisma.incruitinUserLink.findUnique({
+          where: {
+            organizationId_userId: { organizationId, userId: targetUserId },
+          },
+        }),
+      ]);
+      if (!account || !link || link.status === 'REMOVED') {
+        return;
+      }
+
+      if (link.role === 'owner') {
+        this.logger.warn(
+          `Cannot auto-remove Incruitin Owner (${targetUserId}) on ${reason} in org ${organizationId}; HR must transfer ownership in Incruitin`,
+        );
+        await this.recordAuditEvent(
+          organizationId,
+          actorUserId,
+          'hiring.owner_transfer_required',
+          'incruitin_user_link',
+          link.id,
+          `User ${targetUserId} is the Incruitin Owner and could not be auto-removed (${reason}); transfer ownership in Incruitin first`,
+          { targetUserId, reason },
+        );
+        return;
+      }
+
+      await this.incruitinClient.removeUser(
+        account.incruitinAccountId,
+        link.incruitinUserId,
+      );
+      await this.prisma.incruitinUserLink.update({
+        where: { id: link.id },
+        data: { status: 'REMOVED' },
+      });
+      await this.recordAuditEvent(
+        organizationId,
+        actorUserId,
+        'hiring.access_revoked',
+        'incruitin_user_link',
+        link.id,
+        `Auto-revoked Incruitin Hiring access for user ${targetUserId} (${reason})`,
+        { targetUserId, reason },
+      );
+    }).catch((err: unknown) =>
+      this.logger.error(
+        `Failed auto-revoking Incruitin seat for user ${targetUserId}: ${err instanceof Error ? err.message : String(err)}`,
+      ),
+    );
+  }
+
   private async recordAuditEvent(
     organizationId: string,
     actorUserId: string,
@@ -749,7 +957,6 @@ export class HiringService {
     description: string,
     changes?: Record<string, unknown>,
   ): Promise<void> {
-    if (!this.prisma.auditEvent?.create) return;
     await this.prisma.auditEvent
       .create({
         data: {
@@ -762,6 +969,10 @@ export class HiringService {
           ...(changes ? { changes: changes as any } : {}),
         },
       })
-      .catch(() => undefined);
+      .catch((err: unknown) =>
+        this.logger.error(
+          `Failed recording audit event ${action} for org ${organizationId}: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
   }
 }
