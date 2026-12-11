@@ -59,6 +59,9 @@ CREATE INDEX "tax_remittance_organizationId_status_idx" ON "tax_remittance"("org
 -- CreateIndex
 CREATE INDEX "tax_remittance_organizationId_payrollRunId_idx" ON "tax_remittance"("organizationId", "payrollRunId");
 
+-- CreateIndex (Partial unique index preventing concurrent duplicate active/paid PAYE remittances per payroll run)
+CREATE UNIQUE INDEX "tax_remittance_active_payroll_run_key" ON "tax_remittance"("payrollRunId") WHERE "payrollRunId" IS NOT NULL AND "status" IN ('PENDING_PAYMENT', 'CALLBACK_RECEIVED', 'PAID');
+
 -- CreateIndex
 CREATE INDEX "tax_remittance_organizationId_createdAt_idx" ON "tax_remittance"("organizationId", "createdAt");
 

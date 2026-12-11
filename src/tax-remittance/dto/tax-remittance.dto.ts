@@ -12,6 +12,10 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
+  Validate,
+  ValidatorConstraint,
+  type ValidatorConstraintInterface,
 } from 'class-validator';
 
 export const TAX_CATEGORIES = [
@@ -27,6 +31,37 @@ export const TAX_REMITTANCE_STATUSES = [
   'FAILED',
   'CANCELLED',
 ] as const;
+
+const MAX_RAW_PARAM_KEYS = 30;
+const MAX_RAW_PARAM_VALUE_LEN = 500;
+
+@ValidatorConstraint({ name: 'BoundedFlatParams', async: false })
+export class BoundedFlatParamsConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    if (value === undefined || value === null) return true;
+    if (typeof value !== 'object' || Array.isArray(value)) return false;
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length > MAX_RAW_PARAM_KEYS) return false;
+    for (const [k, v] of entries) {
+      if (k.length === 0 || k.length > 64) return false;
+      if (
+        typeof v !== 'string' &&
+        typeof v !== 'number' &&
+        typeof v !== 'boolean'
+      ) {
+        return false;
+      }
+      if (typeof v === 'string' && v.length > MAX_RAW_PARAM_VALUE_LEN) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  defaultMessage(): string {
+    return `rawParams must be a flat object with at most ${MAX_RAW_PARAM_KEYS} primitive entries (string values <= ${MAX_RAW_PARAM_VALUE_LEN} chars)`;
+  }
+}
 
 export class BillerIdParamDto {
   @IsString()
@@ -111,9 +146,10 @@ export class UpdateTaxConfigDto {
 }
 
 /**
- * TSEC-03: Does NOT accept an amount field — server computes amountNaira exclusively
- * from PayrollRun.totalTax. Global ValidationPipe(forbidNonWhitelisted: true) rejects
- * any attempt to pass an amount override.
+ * TSEC-03: Locks both amount (from PayrollRun.totalTax) and payee (BTIN from
+ * Organization.taxId; billerCode/billerName/paymentItemName/taxCategory resolved
+ * server-side from the biller catalog). Global ValidationPipe(forbidNonWhitelisted)
+ * rejects any client attempt to override amount, customerId, or billerCode.
  */
 export class CreatePayrollTaxRemittanceDto {
   @IsOptional()
@@ -126,40 +162,12 @@ export class CreatePayrollTaxRemittanceDto {
   @IsOptional()
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{2,64}$/, {
-    message: 'billerCode must be 2-64 safe code characters',
-  })
-  billerCode?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(160)
-  billerName?: string;
-
-  @IsOptional()
-  @IsString()
-  @Matches(/^[A-Za-z0-9_-]{2,64}$/, {
     message: 'paymentItemCode must be 2-64 safe code characters',
   })
   paymentItemCode?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(160)
-  paymentItemName?: string;
-
-  @IsOptional()
-  @IsString()
-  @Matches(/^[A-Za-z0-9-]{4,32}$/, {
-    message:
-      'customerId (BTIN) must be 4-32 alphanumeric characters or hyphens',
-  })
-  customerId?: string;
 }
 
 export class CreateStandaloneTaxRemittanceDto {
-  @IsIn(TAX_CATEGORIES)
-  taxCategory: (typeof TAX_CATEGORIES)[number];
-
   @IsString()
   @Matches(/^\d{1,12}$/, {
     message: 'billerId must be a numeric identifier',
@@ -168,23 +176,9 @@ export class CreateStandaloneTaxRemittanceDto {
 
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{2,64}$/, {
-    message: 'billerCode must be 2-64 safe code characters',
-  })
-  billerCode: string;
-
-  @IsString()
-  @MaxLength(160)
-  billerName: string;
-
-  @IsString()
-  @Matches(/^[A-Za-z0-9_-]{2,64}$/, {
     message: 'paymentItemCode must be 2-64 safe code characters',
   })
   paymentItemCode: string;
-
-  @IsString()
-  @MaxLength(160)
-  paymentItemName: string;
 
   @IsOptional()
   @IsString()
@@ -230,7 +224,8 @@ export class RecordTaxCallbackDto {
 
   @IsOptional()
   @IsObject()
-  rawParams?: Record<string, unknown>;
+  @Validate(BoundedFlatParamsConstraint)
+  rawParams?: Record<string, string | number | boolean>;
 }
 
 export class ConfirmTaxRemittanceDto {
@@ -256,6 +251,18 @@ export class ConfirmTaxRemittanceDto {
   @IsOptional()
   @IsISO8601()
   paidAt?: string;
+}
+
+export class FailTaxRemittanceDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(300)
+  reason: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  providerResponseCode?: string;
 }
 
 export class UpsertInterswitchRedirectUrlDto {

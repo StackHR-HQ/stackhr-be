@@ -710,12 +710,18 @@ export class InterswitchClient {
 
   /**
    * Intermediate biller discovery seam (categoryId -> billers with billerId + billerCode).
-   * Pending Interswitch's confirmation of the live billers-by-category endpoint path,
-   * returns curated Nigerian Tax billers (State IRS, FIRS/NRS, LGT) in mock/catalog mode.
+   * In mock mode, returns curated Nigerian Tax billers (State IRS, FIRS/NRS, LGT).
+   * In live mode, fails closed with 503 until Interswitch confirms the live
+   * billers-by-category endpoint path — never serves fabricated IDs as live data.
    */
   getTaxBillers(subCategoryId?: number): Promise<InterswitchBiller[]> {
-    // Ensure fail-closed check runs in production if unconfigured
-    this.assertConfiguredOrMock();
+    if (!this.isMockMode()) {
+      return Promise.reject(
+        new ServiceUnavailableException(
+          'Interswitch live billers-by-category endpoint is not yet configured; awaiting Interswitch API specification',
+        ),
+      );
+    }
 
     if (subCategoryId !== undefined) {
       return Promise.resolve(
@@ -780,6 +786,8 @@ export class InterswitchClient {
   /**
    * TSEC-02: Builds the hosted Interswitch Corporate360 tax payment URL using
    * URL + URLSearchParams (never raw string concatenation) and strict format checks.
+   * In mock mode, routes to StackHR's local/staging mock checkout stub instead of
+   * the live corporate360.interswitchgroup.com payment page.
    */
   buildTaxCheckoutUrl(params: InterswitchTaxPayParams): string {
     const clientId = (params.uniqueClientId || this.uniqueClientId).trim();
@@ -801,7 +809,15 @@ export class InterswitchClient {
       throw new BadRequestException('amountNaira must be a positive integer');
     }
 
-    const url = new URL('/tax/pay', this.checkoutBaseUrl);
+    const url = this.isMockMode()
+      ? new URL(
+          '/compliance/tax-remittance/mock-checkout',
+          (process.env.STACKHR_APP_URL || 'http://localhost:5173').replace(
+            /\/+$/,
+            '',
+          ),
+        )
+      : new URL('/tax/pay', this.checkoutBaseUrl);
     url.searchParams.set('billerCode', params.billerCode);
     url.searchParams.set('paymentItemCode', params.paymentItemCode);
     url.searchParams.set('amount', String(params.amountNaira));

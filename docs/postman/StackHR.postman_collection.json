@@ -12285,7 +12285,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"taxCategory\": \"FEDERAL_GOVT\",\n  \"billerId\": \"35001\",\n  \"billerCode\": \"35001FIRS\",\n  \"billerName\": \"Federal Inland Revenue Service (FIRS / NRS)\",\n  \"paymentItemCode\": \"0535001002\",\n  \"paymentItemName\": \"Value Added Tax (VAT)\",\n  \"amountNaira\": 150000,\n  \"periodMonth\": 12,\n  \"periodYear\": 2026\n}"
+              "raw": "{\n  \"billerId\": \"35001\",\n  \"paymentItemCode\": \"0535001002\",\n  \"amountNaira\": 150000,\n  \"periodMonth\": 12,\n  \"periodYear\": 2026\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/tax-remittance/remittances",
@@ -12297,7 +12297,7 @@
                 "remittances"
               ]
             },
-            "description": "Creates a standalone Federal, State, or Local Government tax remittance and returns the Interswitch Corporate360 checkoutUrl. Requires `Idempotency-Key` header and `payeRemittance` plan entitlement. `customerId` is optional if Organization.taxId is set. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+            "description": "Creates a standalone Federal, State, or Local Government tax remittance and returns the checkoutUrl. `billerCode`, `billerName`, `paymentItemName`, and `taxCategory` are resolved server-side from the Interswitch catalog. Requires `Idempotency-Key` header and `payeRemittance` plan entitlement. `customerId` is optional if Organization.taxId is set. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
           },
           "response": [
             {
@@ -12489,7 +12489,7 @@
                 }
               ]
             },
-            "description": "Explicitly confirms a tax remittance as PAID with a verified receipt number and logs an immutable AuditEvent. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+            "description": "Explicitly confirms a tax remittance as PAID with a verified receipt number and logs a transactional AuditEvent. Requires a second admin (confirmedByUserId != initiatedByUserId) or BUSINESS_OWNER, and `createdAt <= paidAt <= now`. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
           },
           "response": [
             {
@@ -12503,7 +12503,70 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"status\": \"PAID\",\n    \"receiptNumber\": \"LIRS-REC-2026-00491\",\n    \"confirmedByUserId\": \"usr-101\",\n    \"paidAt\": \"2026-12-07T19:00:00.000Z\"\n  }\n}"
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"status\": \"PAID\",\n    \"receiptNumber\": \"LIRS-REC-2026-00491\",\n    \"confirmedByUserId\": \"usr-102\",\n    \"paidAt\": \"2026-12-07T19:00:00.000Z\"\n  }\n}"
+            },
+            {
+              "name": "403 Forbidden - Self-Confirmation Blocked",
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"message\": \"A different admin or the Business Owner must confirm this tax remittance\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Mark Tax Remittance Failed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Bank debit declined on IC360\",\n  \"providerResponseCode\": \"51\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tax-remittance/remittances/:id/fail",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tax-remittance",
+                "remittances",
+                ":id",
+                "fail"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "01950000-0000-7000-8000-000000000201"
+                }
+              ]
+            },
+            "description": "Explicitly marks a PENDING_PAYMENT or CALLBACK_RECEIVED remittance as FAILED (unlocking a fresh retry for that payroll run) and writes a transactional AuditEvent. Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"id\": \"01950000-0000-7000-8000-000000000201\",\n    \"status\": \"FAILED\",\n    \"providerResponseCode\": \"51\"\n  }\n}"
             }
           ]
         },
@@ -12530,7 +12593,7 @@
                 }
               ]
             },
-            "description": "Cancels an unpaid tax remittance (rejects PAID remittances with 409 Conflict). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
+            "description": "Cancels a PENDING_PAYMENT remittance only (rejects CALLBACK_RECEIVED and PAID remittances with 409 Conflict). Roles: BUSINESS_OWNER, BUSINESS_ADMIN, HR_ADMIN."
           },
           "response": [
             {

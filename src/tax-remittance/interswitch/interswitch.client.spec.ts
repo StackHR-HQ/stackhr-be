@@ -49,7 +49,7 @@ describe('InterswitchClient', () => {
     });
   });
 
-  describe('fail-closed mock mode (TSEC-07)', () => {
+  describe('fail-closed mock mode & live biller guard (TSEC-07)', () => {
     it('runs in mock mode in non-production when credentials are blank', async () => {
       process.env.NODE_ENV = 'test';
       delete process.env.INTERSWITCH_REQUESTER_BEARER;
@@ -75,7 +75,18 @@ describe('InterswitchClient', () => {
       );
     });
 
-    it('allows explicit INTERSWITCH_MOCK_MODE=true in production/staging', () => {
+    it('refuses to serve fabricated fixture billers when running in live mode', async () => {
+      process.env.INTERSWITCH_REQUESTER_BEARER = 'live-bearer';
+      process.env.INTERSWITCH_REQUESTER_TOKEN = 'live-token';
+      const { client } = setup();
+
+      expect(client.isMockMode()).toBe(false);
+      await expect(client.getTaxBillers()).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+    });
+
+    it('allows explicit INTERSWITCH_MOCK_MODE=true in staging', () => {
       process.env.NODE_ENV = 'production';
       process.env.INTERSWITCH_MOCK_MODE = 'true';
       delete process.env.INTERSWITCH_REQUESTER_BEARER;
@@ -86,7 +97,7 @@ describe('InterswitchClient', () => {
     });
   });
 
-  describe('path traversal & URL injection protection (TSEC-02, TSEC-05)', () => {
+  describe('checkout URL routing & injection protection (TSEC-02, TSEC-05)', () => {
     it('rejects non-numeric billerId to prevent path traversal SSRF', async () => {
       const { client } = setup();
       await expect(
@@ -94,8 +105,31 @@ describe('InterswitchClient', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('builds a clean hosted checkout URL with URLSearchParams', () => {
+    it('routes checkoutUrl to StackHR mock checkout stub in mock mode (never live IC360)', () => {
+      process.env.NODE_ENV = 'test';
+      process.env.STACKHR_APP_URL = 'https://staging.stackhr.app';
+      delete process.env.INTERSWITCH_REQUESTER_BEARER;
+      delete process.env.INTERSWITCH_REQUESTER_TOKEN;
       const { client } = setup();
+
+      const url = client.buildTaxCheckoutUrl({
+        billerCode: '34018BERS',
+        paymentItemCode: '0534018802',
+        amountNaira: 236506,
+        customerId: '5676888999',
+        uniqueClientId: 'MOCK_CLIENT_1',
+      });
+
+      expect(url).toBe(
+        'https://staging.stackhr.app/compliance/tax-remittance/mock-checkout?billerCode=34018BERS&paymentItemCode=0534018802&amount=236506&customerId=5676888999&uniqueClientId=MOCK_CLIENT_1',
+      );
+    });
+
+    it('routes checkoutUrl to corporate360.interswitchgroup.com in live mode', () => {
+      process.env.INTERSWITCH_REQUESTER_BEARER = 'live-bearer';
+      process.env.INTERSWITCH_REQUESTER_TOKEN = 'live-token';
+      const { client } = setup();
+
       const url = client.buildTaxCheckoutUrl({
         billerCode: '34018BERS',
         paymentItemCode: '0534018802',
@@ -109,7 +143,7 @@ describe('InterswitchClient', () => {
       );
     });
 
-    it('rejects parameter injection characters in billerCode or customerId', () => {
+    it('rejects parameter injection characters in billerCode or invalid amount', () => {
       const { client } = setup();
       expect(() =>
         client.buildTaxCheckoutUrl({

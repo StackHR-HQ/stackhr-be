@@ -24,11 +24,11 @@ import {
   ConfirmTaxRemittanceDto,
   CreatePayrollTaxRemittanceDto,
   CreateStandaloneTaxRemittanceDto,
+  FailTaxRemittanceDto,
   ListTaxRemittancesQueryDto,
   RecordTaxCallbackDto,
   UpdateTaxConfigDto,
 } from './dto/tax-remittance.dto';
-import { UserThrottlerGuard } from './guards/user-throttler.guard';
 import { TaxRemittanceService } from './tax-remittance.service';
 
 const TAX_ADMIN_ROLES = [
@@ -38,7 +38,7 @@ const TAX_ADMIN_ROLES = [
 ];
 
 @Controller('tax-remittance')
-@UseGuards(AuthGuard, RolesGuard, UserThrottlerGuard)
+@UseGuards(AuthGuard, RolesGuard)
 @RequireRoles(...TAX_ADMIN_ROLES)
 export class TaxRemittanceController {
   constructor(private readonly taxRemittanceService: TaxRemittanceService) {}
@@ -137,6 +137,17 @@ export class TaxRemittanceController {
     @Body() dto: ConfirmTaxRemittanceDto,
   ) {
     return this.taxRemittanceService.confirmRemittance(user, id, dto);
+  }
+
+  @Post('remittances/:id/fail')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  markFailed(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: FailTaxRemittanceDto,
+  ) {
+    return this.taxRemittanceService.markFailed(user, id, dto);
   }
 
   @Patch('remittances/:id/cancel')

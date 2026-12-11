@@ -18,11 +18,10 @@ import {
   UpsertInterswitchAlternateEmailDto,
   UpsertInterswitchRedirectUrlDto,
 } from './dto/tax-remittance.dto';
-import { UserThrottlerGuard } from './guards/user-throttler.guard';
 import { TaxRemittanceService } from './tax-remittance.service';
 
 @Controller('stackhr-admin/interswitch')
-@UseGuards(AuthGuard, RolesGuard, UserThrottlerGuard)
+@UseGuards(AuthGuard, RolesGuard)
 @RequireRoles(USER_ROLES.STACKHR_ADMIN)
 @Throttle({ default: { ttl: 60000, limit: 3 } })
 export class InterswitchAdminController {
