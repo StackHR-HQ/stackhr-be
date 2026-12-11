@@ -59,7 +59,5 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /generated/prisma
 # Internal commercial documents (prices are private)
 *.docx
-PenCentral.pdf
-PenCentral-2.pdf
-/docs/private/*.pdf
+*.pdf
 interswitch.pdf
