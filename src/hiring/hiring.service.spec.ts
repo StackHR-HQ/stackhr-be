@@ -430,4 +430,87 @@ describe('HiringService', () => {
       }),
     );
   });
+
+  it('records hiring.access_revoke_failed and re-throws when Incruitin removal fails so Outbox retries', async () => {
+    const { service, prisma, incruitinClient } = setup();
+    prisma.incruitinAccount.findUnique.mockResolvedValueOnce({
+      id: 'acct-1',
+      incruitinAccountId: 'inc-acct-1',
+      status: 'ACTIVE',
+    });
+    prisma.incruitinUserLink.findUnique.mockResolvedValueOnce({
+      id: 'link-2',
+      incruitinUserId: 'inc-usr-2',
+      role: 'staff',
+      status: 'ACTIVE',
+    });
+    incruitinClient.removeUser.mockRejectedValueOnce(
+      new Error('Incruitin 503'),
+    );
+
+    await expect(
+      service.handleMemberRemoved({
+        organizationId: 'org-1',
+        userId: 'usr-2',
+        actorUserId: 'usr-admin',
+      }),
+    ).rejects.toThrow('Incruitin 503');
+
+    expect(prisma.incruitinUserLink.update).not.toHaveBeenCalled();
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'hiring.access_revoke_failed',
+        }),
+      }),
+    );
+  });
+
+  it('reconcileRevokedSeats revokes ACTIVE non-owner links for removed or demoted users', async () => {
+    const { service, prisma, incruitinClient } = setup();
+    prisma.incruitinAccount.findUnique
+      .mockResolvedValueOnce({
+        id: 'acct-1',
+        incruitinAccountId: 'inc-acct-1',
+        status: 'ACTIVE',
+      })
+      .mockResolvedValueOnce({
+        id: 'acct-1',
+        incruitinAccountId: 'inc-acct-1',
+        status: 'ACTIVE',
+      });
+    prisma.incruitinUserLink.findMany.mockResolvedValueOnce([
+      {
+        id: 'link-removed',
+        userId: 'usr-gone',
+        incruitinUserId: 'inc-usr-gone',
+        role: 'staff',
+        status: 'ACTIVE',
+      },
+      {
+        id: 'link-ok',
+        userId: 'usr-hr',
+        incruitinUserId: 'inc-usr-hr',
+        role: 'admin',
+        status: 'ACTIVE',
+      },
+    ]);
+    prisma.member.findMany.mockResolvedValueOnce([
+      { userId: 'usr-hr', role: 'HR_ADMIN' },
+    ]);
+    prisma.incruitinUserLink.findUnique.mockResolvedValueOnce({
+      id: 'link-removed',
+      userId: 'usr-gone',
+      incruitinUserId: 'inc-usr-gone',
+      role: 'staff',
+      status: 'ACTIVE',
+    });
+
+    const revokedCount = await service.reconcileRevokedSeats('org-1');
+    expect(revokedCount).toBe(1);
+    expect(incruitinClient.removeUser).toHaveBeenCalledWith(
+      'inc-acct-1',
+      'inc-usr-gone',
+    );
+  });
 });

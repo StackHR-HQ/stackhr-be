@@ -5,8 +5,10 @@ import {
   HttpStatus,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '../../../generated/prisma/client';
 import type { AuthenticatedUser } from '../../auth/auth.types';
@@ -80,6 +82,7 @@ export class PeopleEmployeesService {
     private readonly tenant: TenantPrismaService,
     private readonly emailService: EmailService,
     private readonly entitlements: EntitlementsService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   listEmployees(
@@ -398,15 +401,16 @@ export class PeopleEmployeesService {
     return 'SENT';
   }
 
-  updateEmployee(
+  async updateEmployee(
     user: AuthenticatedUser,
     employeeId: string,
     input: UpdateEmployeeDto,
   ) {
     const organizationId = requirePeopleOrganization(user);
     const { employment } = input;
+    let managerChanged = false;
 
-    return this.tenant.run(organizationId, async (client) => {
+    const result = await this.tenant.run(organizationId, async (client) => {
       const existing = await client.employee.findFirst({
         where: { id: employeeId, organizationId },
       });
@@ -690,12 +694,28 @@ export class PeopleEmployeesService {
         });
       }
 
+      if (
+        employment?.managerId !== undefined &&
+        employment.managerId !== existing.managerId
+      ) {
+        managerChanged = true;
+      }
+
       return toEmployeeSummary(employee);
     });
+
+    if (managerChanged) {
+      this.eventEmitter?.emit('organization.structure.changed', {
+        organizationId,
+      });
+    }
+
+    return result;
   }
 
-  resendInvitation(user: AuthenticatedUser, employeeId: string) {
+  async resendInvitation(user: AuthenticatedUser, employeeId: string) {
     const organizationId = requirePeopleOrganization(user);
+    await this.entitlements.assertWithinEmployeeLimit(organizationId);
 
     return this.tenant
       .run(organizationId, async (client) => {

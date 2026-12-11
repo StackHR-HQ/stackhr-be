@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client';
+import { USER_ROLES } from '../../auth/auth.constants';
 import { EntitlementsService } from '../../billing/entitlements.service';
 import { PlanUpgradeRequiredException } from '../../billing/plan-upgrade-required.exception';
 import {
@@ -9,6 +10,7 @@ import {
 } from '../../common/utils/employee-number.util';
 import { PrismaService } from '../../database/prisma.service';
 import { runBypassingTenantContext } from '../../database/tenant-context';
+import { EmailService } from '../../notifications/email.service';
 import { validateDocumentFile } from '../../people/documents/document-file-validation';
 import {
   DOCUMENT_STORAGE,
@@ -34,6 +36,22 @@ const EMPLOYMENT_TYPE_MAP: Record<string, string> = {
 };
 
 const MAX_IMPORTED_DOCS_PER_HIRE = 5;
+const MAX_EMPLOYEE_NUMBER_RETRIES = 3;
+export const WEBHOOK_PROCESSING_LEASE_MS = 2 * 60 * 1000;
+export const MAX_WEBHOOK_RETRY_ATTEMPTS = 5;
+
+function isEmployeeNumberUniqueConflict(err: unknown): boolean {
+  const e = err as { code?: string; meta?: { target?: unknown } };
+  if (e?.code !== 'P2002') return false;
+  const target = e.meta?.target;
+  if (Array.isArray(target)) {
+    return target.includes('employeeNumber');
+  }
+  if (typeof target === 'string') {
+    return target.includes('employeeNumber');
+  }
+  return false;
+}
 
 @Injectable()
 export class IncruitinWebhookService {
@@ -47,13 +65,16 @@ export class IncruitinWebhookService {
     private readonly documentStorage?: DocumentStorage,
     @Optional()
     private readonly entitlements?: EntitlementsService,
+    @Optional()
+    private readonly emailService?: EmailService,
   ) {}
 
   /**
    * Unified event processor for both signed webhooks and the catch-up event poller.
-   * Deduplicates by `event.id` (re-claiming FAILED/stale RECEIVED rows on retry),
-   * tracks per-subject `sequence` ordering, and executes stateful handlers for
-   * account setup, hire handoff, hire cancellation, and candidate erasure.
+   * Deduplicates by `event.id` (re-claiming FAILED, RECEIVED, or stale PROCESSING
+   * rows on retry), routes repeatedly failing events to DeadLetterEvent, tracks
+   * per-subject `sequence` ordering, and executes stateful handlers for account
+   * setup, hire handoff, hire cancellation, and candidate erasure.
    */
   async processEvent(
     envelope: IncruitinEventEnvelope,
@@ -70,21 +91,34 @@ export class IncruitinWebhookService {
     }
 
     return runBypassingTenantContext(async () => {
+      const now = new Date();
+      const staleCutoff = new Date(now.getTime() - WEBHOOK_PROCESSING_LEASE_MS);
+
       // 1. Idempotency / deduplication check by eventId.
-      // Only short-circuit when PROCESSED or IGNORED; FAILED or RECEIVED rows
-      // can be atomically re-claimed on retry so transient failures never lose a hire.
+      // Short-circuit terminal states (PROCESSED, IGNORED, DEAD_LETTERED) and
+      // freshly-claimed PROCESSING rows. FAILED, RECEIVED, or stale PROCESSING
+      // rows (crash mid-flight) are atomically re-claimed.
       const existing = await this.prisma.incruitinWebhookEvent.findUnique({
         where: { eventId },
-        select: { id: true, status: true },
+        select: { id: true, status: true, claimedAt: true, attempts: true },
       });
 
       let eventRowId: string | null = null;
+      let currentAttempts = 0;
 
       if (existing) {
         if (
           existing.status === 'PROCESSED' ||
           existing.status === 'IGNORED' ||
-          existing.status === 'PROCESSING'
+          existing.status === 'DEAD_LETTERED'
+        ) {
+          return { received: true, status: 'DUPLICATE', eventId };
+        }
+
+        if (
+          existing.status === 'PROCESSING' &&
+          existing.claimedAt &&
+          existing.claimedAt.getTime() >= staleCutoff.getTime()
         ) {
           return { received: true, status: 'DUPLICATE', eventId };
         }
@@ -92,10 +126,15 @@ export class IncruitinWebhookService {
         const claimed = await this.prisma.incruitinWebhookEvent.updateMany({
           where: {
             id: existing.id,
-            status: { in: ['FAILED', 'RECEIVED'] },
+            OR: [
+              { status: { in: ['FAILED', 'RECEIVED'] } },
+              { status: 'PROCESSING', claimedAt: null },
+              { status: 'PROCESSING', claimedAt: { lt: staleCutoff } },
+            ],
           },
           data: {
             status: 'PROCESSING',
+            claimedAt: now,
             errorMessage: null,
           },
         });
@@ -103,6 +142,7 @@ export class IncruitinWebhookService {
           return { received: true, status: 'DUPLICATE', eventId };
         }
         eventRowId = existing.id;
+        currentAttempts = existing.attempts ?? 0;
       }
 
       // Resolve StackHR organizationId EXCLUSIVELY from a non-UNLINKED IncruitinAccount (HSEC-02).
@@ -172,8 +212,9 @@ export class IncruitinWebhookService {
                   : null,
               occurredAt: envelope.occurred_at
                 ? new Date(envelope.occurred_at)
-                : new Date(),
+                : now,
               status: 'PROCESSING',
+              claimedAt: now,
               payload: envelope as unknown as Prisma.InputJsonValue,
             },
             select: { id: true },
@@ -190,13 +231,24 @@ export class IncruitinWebhookService {
       }
 
       // 3. Per-subject sequence ordering guard: skip stale out-of-order events.
-      // For candidate.hired, ignore if a higher-sequence candidate.hire_cancelled was already processed.
+      // - `candidate.erased` is NEVER skipped (legal obligation).
+      // - `candidate.hired` is only superseded by a higher-sequence `candidate.hire_cancelled`.
+      // - `candidate.hire_cancelled` is only superseded by a higher-sequence `candidate.hired`
+      //   (never by informational events like `candidate.stage_changed`).
       if (
+        eventType !== 'candidate.erased' &&
         organizationId &&
         envelope.subject?.type &&
         envelope.subject?.id &&
         typeof envelope.subject.sequence === 'number'
       ) {
+        const supersedingTypeFilter =
+          eventType === 'candidate.hired'
+            ? { eventType: 'candidate.hire_cancelled' }
+            : eventType === 'candidate.hire_cancelled'
+              ? { eventType: 'candidate.hired' }
+              : {};
+
         const newerEvent = await this.prisma.incruitinWebhookEvent.findFirst({
           where: {
             organizationId,
@@ -204,9 +256,7 @@ export class IncruitinWebhookService {
             subjectId: envelope.subject.id,
             sequence: { gt: envelope.subject.sequence },
             status: 'PROCESSED',
-            ...(eventType === 'candidate.hired'
-              ? { eventType: 'candidate.hire_cancelled' }
-              : {}),
+            ...supersedingTypeFilter,
           },
           select: { id: true },
         });
@@ -269,11 +319,16 @@ export class IncruitinWebhookService {
           }
         } else if (eventType === 'candidate.erased') {
           if (organizationId) {
-            await this.handleCandidateErased(organizationId, envelope, eventId);
+            await this.handleCandidateErased(
+              organizationId,
+              envelope,
+              eventId,
+              eventRowId,
+            );
           }
         }
 
-        // Track latest processed eventId on account for poller bookmark
+        // Track latest processed eventId on account
         if (linkedAccount && eventType !== 'ping') {
           await this.prisma.incruitinAccount
             .update({
@@ -294,10 +349,75 @@ export class IncruitinWebhookService {
         this.logger.error(
           `Failed processing Incruitin event ${eventId} (${eventType}): ${msg}`,
         );
-        await this.markEvent(eventRowId, 'FAILED', msg);
+        await this.recordFailure(
+          eventRowId,
+          organizationId,
+          eventType,
+          envelope,
+          currentAttempts,
+          err,
+          msg,
+        );
         throw err;
       }
     });
+  }
+
+  private async checkEmployeeSeatCap(
+    organizationId: string,
+    hireId: string,
+  ): Promise<{ overPlanLimit: boolean; planLimitMessage: string | null }> {
+    if (!this.entitlements) {
+      return { overPlanLimit: false, planLimitMessage: null };
+    }
+    try {
+      await this.entitlements.assertCanAddEmployees(organizationId, 1);
+      return { overPlanLimit: false, planLimitMessage: null };
+    } catch (err: unknown) {
+      if (err instanceof PlanUpgradeRequiredException) {
+        this.logger.warn(
+          `Incruitin hire ${hireId} for org ${organizationId} exceeds plan seat cap: ${err.message}`,
+        );
+        return { overPlanLimit: true, planLimitMessage: err.message };
+      }
+      throw err;
+    }
+  }
+
+  private async notifyHrOverPlanLimit(
+    organizationId: string,
+    hireId: string,
+    employeeName: string,
+    jobTitle: string,
+    planLimitMessage: string,
+  ): Promise<void> {
+    if (!this.emailService) return;
+    try {
+      const admins = await this.prisma.member.findMany({
+        where: {
+          organizationId,
+          role: { in: [USER_ROLES.BUSINESS_OWNER, USER_ROLES.HR_ADMIN] },
+        },
+        include: {
+          user: { select: { email: true, name: true } },
+        },
+      });
+      for (const admin of admins) {
+        const email = admin.user?.email;
+        if (!email) continue;
+        await this.emailService.send({
+          to: email,
+          subject: `Action required: Plan seat limit reached for new hire ${employeeName}`,
+          text: `Hi ${admin.user?.name ?? 'there'},\n\n${employeeName} (${jobTitle}) was hired via Incruitin and saved as a pending pre-hire in StackHR, but your organization has exceeded its current plan seat limit.\n\nDetails: ${planLimitMessage}\n\nPlease upgrade your plan or offboard an unused seat before sending their onboarding invitation.`,
+          html: `<p>Hi ${admin.user?.name ?? 'there'},</p><p><strong>${employeeName}</strong> (${jobTitle}) was hired via Incruitin and saved as a pending pre-hire in StackHR, but your organization has exceeded its current plan seat limit.</p><p><strong>Details:</strong> ${planLimitMessage}</p><p>Please upgrade your plan or offboard an unused seat before sending their onboarding invitation.</p>`,
+          idempotencyKey: `incruitin-over-cap:${organizationId}:${hireId}:${email}`,
+        });
+      }
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Failed sending over-plan-limit notification for hire ${hireId} in org ${organizationId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   private isCancelledUnactivatedIncruitinPreHire(emp: {
@@ -429,6 +549,7 @@ export class IncruitinWebhookService {
         );
       }
 
+      // Store employee ID only (no candidate email PII in immutable audit logs)
       await this.prisma.auditEvent.create({
         data: {
           organizationId,
@@ -437,10 +558,10 @@ export class IncruitinWebhookService {
           targetType: 'employee',
           targetId: existingByEmail.id,
           employeeId: existingByEmail.id,
-          description: `Incruitin hire (${hireId}) needs HR review: an employee with email ${email} already exists`,
+          description: `Incruitin hire (${hireId}) needs HR review: matches existing employee ${existingByEmail.id}`,
           changes: {
             incruitinHireId: hireId,
-            email,
+            existingEmployeeId: existingByEmail.id,
             existingStatus: existingByEmail.status,
             needsHrReview: true,
           },
@@ -448,111 +569,125 @@ export class IncruitinWebhookService {
       });
       return {
         status: 'IGNORED',
-        note: `Duplicate email ${email} already exists in organization`,
+        note: `Duplicate email matches existing employee ${existingByEmail.id}`,
       };
     }
 
     // Check plan employee seat cap without failing the webhook into a retry loop.
-    // If over plan limit, we still create the pre-hire record so no hire is lost,
-    // and flag it via a dedicated audit event so HR knows an upgrade is needed.
-    let overPlanLimit = false;
-    let planLimitMessage: string | null = null;
-    if (this.entitlements) {
+    // Over-cap hires are saved as PENDING_INVITATION (so no hire is lost), gated
+    // before onboarding invitations can be sent, and flagged to HR.
+    const { overPlanLimit, planLimitMessage } = await this.checkEmployeeSeatCap(
+      organizationId,
+      hireId,
+    );
+
+    const jobTitle = data.role.job_title.trim();
+
+    // Compute employeeNumber inside the transaction and retry on unique collision
+    let employee: { id: string; fullName: string; jobTitle: string } | null =
+      null;
+    for (
+      let attempt = 1;
+      attempt <= MAX_EMPLOYEE_NUMBER_RETRIES;
+      attempt += 1
+    ) {
       try {
-        await this.entitlements.assertCanAddEmployees(organizationId, 1);
-      } catch (err: unknown) {
-        if (err instanceof PlanUpgradeRequiredException) {
-          overPlanLimit = true;
-          planLimitMessage = err.message;
-          this.logger.warn(
-            `Incruitin hire ${hireId} for org ${organizationId} exceeds plan seat cap: ${err.message}`,
+        employee = await this.prisma.$transaction(async (tx) => {
+          const [org, existingNumbers] = await Promise.all([
+            tx.organization.findUnique({
+              where: { id: organizationId },
+              select: { slug: true, name: true },
+            }),
+            tx.employee.findMany({
+              where: { organizationId, employeeNumber: { not: null } },
+              select: { employeeNumber: true },
+            }),
+          ]);
+          const prefix = getOrgPrefix(org);
+          const employeeNumber = computeNextEmployeeNumber(
+            prefix,
+            existingNumbers,
           );
-        } else {
-          throw err;
+
+          const created = await tx.employee.create({
+            data: {
+              organizationId,
+              employeeNumber,
+              fullName,
+              email,
+              phone: data.person.phone ?? null,
+              jobTitle,
+              employmentType,
+              startDate,
+              workLocation: data.role.work_location ?? null,
+              departmentId,
+              department: data.role.department?.name ?? null,
+              managerId,
+              status: 'PENDING_INVITATION',
+              annualSalaryMinor: BigInt(0),
+              salaryAmount: 0,
+              hireSource: 'INCRUITIN',
+              incruitinHireId: hireId,
+              incruitinCandidateId: envelope.subject?.id ?? null,
+              incruitinJobTitle: jobTitle,
+            },
+            select: { id: true, fullName: true, jobTitle: true },
+          });
+
+          await tx.auditEvent.create({
+            data: {
+              organizationId,
+              actorUserId: data.confirmed_by?.external_user_id ?? 'incruitin',
+              action: overPlanLimit
+                ? 'hiring.hire_over_plan_limit'
+                : 'hiring.candidate_hired',
+              targetType: 'employee',
+              targetId: created.id,
+              employeeId: created.id,
+              description: overPlanLimit
+                ? `Hired with Incruitin · ${created.jobTitle} (${created.fullName}) — over plan seat limit (${planLimitMessage})`
+                : `Hired with Incruitin · ${created.jobTitle} (${created.fullName}) — awaiting salary & onboarding invitation`,
+              changes: {
+                hireSource: 'INCRUITIN',
+                incruitinHireId: hireId,
+                jobId: data.job_id,
+                startDate: data.role.start_date,
+                employmentType,
+                employeeNumber,
+                ...(overPlanLimit
+                  ? { overPlanLimit: true, planLimitMessage }
+                  : {}),
+              },
+            },
+          });
+
+          return created;
+        });
+        break;
+      } catch (err: unknown) {
+        if (
+          attempt < MAX_EMPLOYEE_NUMBER_RETRIES &&
+          isEmployeeNumberUniqueConflict(err)
+        ) {
+          continue;
         }
+        throw err;
       }
     }
 
-    // Generate sequential employeeNumber (consistent with EmployeesService & PeopleEmployeesService)
-    let employeeNumber: string | null = null;
-    if (
-      this.prisma.organization?.findUnique &&
-      this.prisma.employee?.findMany
-    ) {
-      const [org, existingNumbers] = await Promise.all([
-        this.prisma.organization.findUnique({
-          where: { id: organizationId },
-          select: { slug: true, name: true },
-        }),
-        this.prisma.employee.findMany({
-          where: { organizationId, employeeNumber: { not: null } },
-          select: { employeeNumber: true },
-        }),
-      ]);
-      const prefix = getOrgPrefix(org);
-      employeeNumber = computeNextEmployeeNumber(prefix, existingNumbers);
+    if (!employee) {
+      throw new Error('Failed to create employee record');
     }
 
-    const createWithAudit = async (tx: PrismaService) => {
-      const employee = await tx.employee.create({
-        data: {
-          organizationId,
-          employeeNumber,
-          fullName,
-          email,
-          phone: data.person.phone ?? null,
-          jobTitle: data.role.job_title.trim(),
-          employmentType,
-          startDate,
-          workLocation: data.role.work_location ?? null,
-          departmentId,
-          department: data.role.department?.name ?? null,
-          managerId,
-          status: 'PENDING_INVITATION',
-          annualSalaryMinor: BigInt(0),
-          salaryAmount: 0,
-          hireSource: 'INCRUITIN',
-          incruitinHireId: hireId,
-          incruitinCandidateId: envelope.subject?.id ?? null,
-          incruitinJobTitle: data.role.job_title.trim(),
-        },
-        select: { id: true, fullName: true, jobTitle: true },
-      });
-
-      await tx.auditEvent.create({
-        data: {
-          organizationId,
-          actorUserId: data.confirmed_by?.external_user_id ?? 'incruitin',
-          action: overPlanLimit
-            ? 'hiring.hire_over_plan_limit'
-            : 'hiring.candidate_hired',
-          targetType: 'employee',
-          targetId: employee.id,
-          employeeId: employee.id,
-          description: overPlanLimit
-            ? `Hired with Incruitin · ${employee.jobTitle} (${employee.fullName}) — over plan seat limit (${planLimitMessage})`
-            : `Hired with Incruitin · ${employee.jobTitle} (${employee.fullName}) — awaiting salary & onboarding invitation`,
-          changes: {
-            hireSource: 'INCRUITIN',
-            incruitinHireId: hireId,
-            jobId: data.job_id,
-            startDate: data.role.start_date,
-            employmentType,
-            employeeNumber,
-            ...(overPlanLimit ? { overPlanLimit: true, planLimitMessage } : {}),
-          },
-        },
-      });
-
-      return employee;
-    };
-
-    const employee =
-      typeof this.prisma.$transaction === 'function'
-        ? await this.prisma.$transaction((tx) =>
-            createWithAudit(tx as unknown as PrismaService),
-          )
-        : await createWithAudit(this.prisma);
+    if (overPlanLimit && planLimitMessage) {
+      void this.notifyHrOverPlanLimit(
+        organizationId,
+        hireId,
+        employee.fullName,
+        employee.jobTitle,
+        planLimitMessage,
+      );
+    }
 
     // Fetch CV / offer letter asynchronously so the webhook returns 200 OK well under 10s
     const docs = Array.isArray(data.documents)
@@ -586,7 +721,13 @@ export class IncruitinWebhookService {
     const data = envelope.data;
     const jobTitle = data.role.job_title.trim();
 
-    const reactivateWithAudit = async (tx: PrismaService) => {
+    // Reactivating moves the employee from OFFBOARDED back to PENDING_INVITATION (a seat-holding status)
+    const { overPlanLimit, planLimitMessage } = await this.checkEmployeeSeatCap(
+      organizationId,
+      hireId,
+    );
+
+    await this.prisma.$transaction(async (tx) => {
       await tx.employee.update({
         where: { id: employeeId },
         data: {
@@ -611,28 +752,35 @@ export class IncruitinWebhookService {
         data: {
           organizationId,
           actorUserId: data.confirmed_by?.external_user_id ?? 'incruitin',
-          action: 'hiring.candidate_rehired',
+          action: overPlanLimit
+            ? 'hiring.hire_over_plan_limit'
+            : 'hiring.candidate_rehired',
           targetType: 'employee',
           targetId: employeeId,
           employeeId,
-          description: `Re-hired with Incruitin · ${jobTitle} (${fullName}) after prior cancellation`,
+          description: overPlanLimit
+            ? `Re-hired with Incruitin · ${jobTitle} (${fullName}) — over plan seat limit (${planLimitMessage})`
+            : `Re-hired with Incruitin · ${jobTitle} (${fullName}) after prior cancellation`,
           changes: {
             hireSource: 'INCRUITIN',
             incruitinHireId: hireId,
             jobId: data.job_id,
             startDate: data.role.start_date,
             employmentType,
+            ...(overPlanLimit ? { overPlanLimit: true, planLimitMessage } : {}),
           },
         },
       });
-    };
+    });
 
-    if (typeof this.prisma.$transaction === 'function') {
-      await this.prisma.$transaction((tx) =>
-        reactivateWithAudit(tx as unknown as PrismaService),
+    if (overPlanLimit && planLimitMessage) {
+      void this.notifyHrOverPlanLimit(
+        organizationId,
+        hireId,
+        fullName,
+        jobTitle,
+        planLimitMessage,
       );
-    } else {
-      await reactivateWithAudit(this.prisma);
     }
 
     const docs = Array.isArray(data.documents)
@@ -733,17 +881,21 @@ export class IncruitinWebhookService {
 
   /**
    * Purges candidate PII held in StackHR on `candidate.erased`:
-   * 1. Scrubs raw `payload` on all prior webhook events for this subject.
-   * 2. Deletes any cancelled, never-activated Incruitin pre-hire and its imported documents.
+   * 1. Scrubs raw `payload` on all prior webhook events for this subject and
+   *    marks any non-terminal rows IGNORED so they never wedge the retry queue.
+   * 2. Deletes stored files from DocumentStorage and deletes any cancelled,
+   *    never-activated Incruitin pre-hire and its imported document rows.
    */
   private async handleCandidateErased(
     organizationId: string,
     envelope: IncruitinEventEnvelope,
     eventId: string,
+    currentEventRowId: string,
   ): Promise<void> {
     const candidateId = envelope.subject?.id;
 
-    if (candidateId && this.prisma.incruitinWebhookEvent?.updateMany) {
+    if (candidateId) {
+      const erasedAt = new Date();
       await this.prisma.incruitinWebhookEvent.updateMany({
         where: {
           organizationId,
@@ -752,13 +904,28 @@ export class IncruitinWebhookService {
         data: {
           payload: {
             erased: true,
-            erasedAt: new Date().toISOString(),
+            erasedAt: erasedAt.toISOString(),
           },
         },
       });
-    }
 
-    if (candidateId) {
+      // Mark any prior FAILED/RECEIVED/PROCESSING rows for this candidate as IGNORED
+      // so scrubbed payloads never linger in the retry queue.
+      await this.prisma.incruitinWebhookEvent.updateMany({
+        where: {
+          organizationId,
+          subjectId: candidateId,
+          id: { not: currentEventRowId },
+          status: { in: ['FAILED', 'RECEIVED', 'PROCESSING'] },
+        },
+        data: {
+          status: 'IGNORED',
+          processedAt: erasedAt,
+          nextAttemptAt: null,
+          errorMessage: 'Candidate erased before processing',
+        },
+      });
+
       const preHire = await this.prisma.employee.findFirst({
         where: {
           organizationId,
@@ -772,14 +939,23 @@ export class IncruitinWebhookService {
       });
 
       if (preHire) {
-        if (this.prisma.document?.deleteMany) {
-          await this.prisma.document.deleteMany({
-            where: { organizationId, employeeId: preHire.id },
-          });
+        const docs = await this.prisma.document.findMany({
+          where: { organizationId, employeeId: preHire.id },
+          select: { id: true, storageKey: true },
+        });
+
+        if (this.documentStorage) {
+          for (const doc of docs) {
+            if (doc.storageKey) {
+              await this.documentStorage.delete(doc.storageKey);
+            }
+          }
         }
-        if (this.prisma.employee?.delete) {
-          await this.prisma.employee.delete({ where: { id: preHire.id } });
-        }
+
+        await this.prisma.document.deleteMany({
+          where: { organizationId, employeeId: preHire.id },
+        });
+        await this.prisma.employee.delete({ where: { id: preHire.id } });
       }
     }
 
@@ -790,7 +966,7 @@ export class IncruitinWebhookService {
         action: 'hiring.candidate_erased',
         targetType: 'incruitin_candidate',
         targetId: candidateId ?? eventId,
-        description: `Candidate data erased in Incruitin (${candidateId ?? 'unknown'}); stored event payloads scrubbed`,
+        description: `Candidate data erased in Incruitin (${candidateId ?? 'unknown'}); stored event payloads and files scrubbed`,
       },
     });
   }
@@ -896,7 +1072,7 @@ export class IncruitinWebhookService {
 
   private async markEvent(
     id: string,
-    status: 'PROCESSED' | 'IGNORED' | 'FAILED',
+    status: 'PROCESSED' | 'IGNORED',
     errorMessage?: string | null,
   ): Promise<void> {
     await this.prisma.incruitinWebhookEvent.update({
@@ -904,7 +1080,65 @@ export class IncruitinWebhookService {
       data: {
         status,
         processedAt: new Date(),
+        nextAttemptAt: null,
         errorMessage: errorMessage ?? null,
+      },
+    });
+  }
+
+  private async recordFailure(
+    eventRowId: string,
+    organizationId: string | null,
+    eventType: string,
+    envelope: IncruitinEventEnvelope,
+    previousAttempts: number,
+    err: unknown,
+    errorMessage: string,
+  ): Promise<void> {
+    const nextAttempts = previousAttempts + 1;
+    const now = new Date();
+
+    if (nextAttempts >= MAX_WEBHOOK_RETRY_ATTEMPTS) {
+      await this.prisma.deadLetterEvent.create({
+        data: {
+          id: randomUUID(),
+          organizationId: organizationId ?? 'unknown',
+          originalId: eventRowId,
+          eventType: `incruitin.webhook.${eventType}`,
+          aggregateType: 'incruitin_webhook_event',
+          aggregateId: eventRowId,
+          payload: envelope as unknown as Prisma.InputJsonValue,
+          failureReason: errorMessage,
+          stackTrace: err instanceof Error ? err.stack : undefined,
+          retryCount: nextAttempts,
+        },
+      });
+
+      await this.prisma.incruitinWebhookEvent.update({
+        where: { id: eventRowId },
+        data: {
+          status: 'DEAD_LETTERED',
+          attempts: nextAttempts,
+          nextAttemptAt: null,
+          processedAt: now,
+          errorMessage,
+        },
+      });
+      return;
+    }
+
+    const delayMs = Math.min(
+      60 * 60 * 1000,
+      2 * 60 * 1000 * Math.pow(2, nextAttempts - 1),
+    );
+    await this.prisma.incruitinWebhookEvent.update({
+      where: { id: eventRowId },
+      data: {
+        status: 'FAILED',
+        attempts: nextAttempts,
+        nextAttemptAt: new Date(now.getTime() + delayMs),
+        processedAt: now,
+        errorMessage,
       },
     });
   }

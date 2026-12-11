@@ -4,9 +4,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import * as argon2 from 'argon2';
+import { EntitlementsService } from '../billing/entitlements.service';
 import { PrismaService } from '../database/prisma.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { USER_TYPES } from '../auth/auth.constants';
@@ -22,6 +24,7 @@ export class InvitationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly emailService: EmailService,
+    @Optional() private readonly entitlements?: EntitlementsService,
   ) {}
 
   private checkOrgContext(user: AuthenticatedUser): string {
@@ -35,6 +38,7 @@ export class InvitationsService {
 
   async createInvitation(user: AuthenticatedUser, dto: CreateInvitationDto) {
     const orgId = this.checkOrgContext(user);
+    await this.entitlements?.assertWithinEmployeeLimit(orgId);
 
     const existingPending = await this.prisma.invitation.findFirst({
       where: {

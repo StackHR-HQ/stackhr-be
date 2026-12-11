@@ -7,6 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { OrganizationsService } from './organizations.service';
 import { PrismaService } from '../database/prisma.service';
 import { AuthService } from '../auth/auth.service';
+import { OutboxService } from '../common/outbox/outbox.service';
 import { USER_ROLES, USER_TYPES } from '../auth/auth.constants';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
@@ -14,6 +15,7 @@ describe('OrganizationsService', () => {
   let service: OrganizationsService;
   let prismaMock: any;
   let authServiceMock: any;
+  let outboxServiceMock: any;
 
   beforeEach(async () => {
     prismaMock = {
@@ -56,6 +58,10 @@ describe('OrganizationsService', () => {
       revokeUserSessionsForOrganization: jest.fn().mockResolvedValue(undefined),
     };
 
+    outboxServiceMock = {
+      createEvent: jest.fn().mockResolvedValue({ id: 'outbox-1' }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrganizationsService,
@@ -66,6 +72,10 @@ describe('OrganizationsService', () => {
         {
           provide: AuthService,
           useValue: authServiceMock,
+        },
+        {
+          provide: OutboxService,
+          useValue: outboxServiceMock,
         },
       ],
     }).compile();

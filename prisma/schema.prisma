@@ -335,7 +335,7 @@ model Employee {
   @@unique([organizationId, email])
   @@index([organizationId, status])
   @@index([managerId])
-  @@index([organizationId, employeeNumber])
+  @@unique([organizationId, employeeNumber])
   @@map("employee")
 }
 
@@ -1152,11 +1152,35 @@ model IncruitinWebhookEvent {
   occurredAt         DateTime  @db.Timestamptz(3)
   receivedAt         DateTime  @default(now()) @db.Timestamptz(3)
   processedAt        DateTime? @db.Timestamptz(3)
+  claimedAt          DateTime? @db.Timestamptz(3)
+  attempts           Int       @default(0)
+  nextAttemptAt      DateTime? @db.Timestamptz(3)
   status             String    @default("RECEIVED")
   errorMessage       String?
   payload            Json
 
   @@index([organizationId, occurredAt])
   @@index([organizationId, subjectType, subjectId, sequence])
+  @@index([status, nextAttemptAt])
+  @@index([status, claimedAt])
   @@map("incruitin_webhook_event")
+}
+
+/// Pooler-safe distributed lease table for background schedulers (PgBouncer / Neon compatible).
+model SchedulerLease {
+  name        String   @id
+  holder      String
+  lockedUntil DateTime @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("scheduler_lease")
+}
+
+/// Persisted cursor for Incruitin's partner event feed so deploys and PM2 workers resume cleanly.
+model IncruitinFeedCursor {
+  id        String   @id @default("default")
+  cursor    String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("incruitin_feed_cursor")
 }

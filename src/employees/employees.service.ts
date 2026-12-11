@@ -3,7 +3,9 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { USER_ROLES } from '../auth/auth.constants';
@@ -25,6 +27,7 @@ export class EmployeesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly entitlements: EntitlementsService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   private checkOrgContext(user: AuthenticatedUser): string {
@@ -379,6 +382,12 @@ export class EmployeesService {
       },
     });
 
+    if (dto.managerId !== undefined && dto.managerId !== employee.managerId) {
+      this.eventEmitter?.emit('organization.structure.changed', {
+        organizationId: orgId,
+      });
+    }
+
     return { employee: updated };
   }
 
@@ -431,6 +440,12 @@ export class EmployeesService {
         },
       },
     });
+
+    if (newManagerId !== employee.managerId && user.organizationId) {
+      this.eventEmitter?.emit('organization.structure.changed', {
+        organizationId: user.organizationId,
+      });
+    }
 
     return {
       message: 'Manager reassigned successfully',

@@ -583,22 +583,20 @@ export class HiringService {
         );
       }
 
-      const managerMembers = this.prisma.member?.findMany
-        ? await this.prisma.member.findMany({
-            where: {
-              organizationId,
-              role: {
-                in: [
-                  USER_ROLES.BUSINESS_OWNER,
-                  USER_ROLES.BUSINESS_ADMIN,
-                  USER_ROLES.HR_ADMIN,
-                  USER_ROLES.MANAGER,
-                ],
-              },
-            },
-            select: { userId: true },
-          })
-        : [];
+      const managerMembers = await this.prisma.member.findMany({
+        where: {
+          organizationId,
+          role: {
+            in: [
+              USER_ROLES.BUSINESS_OWNER,
+              USER_ROLES.BUSINESS_ADMIN,
+              USER_ROLES.HR_ADMIN,
+              USER_ROLES.MANAGER,
+            ],
+          },
+        },
+        select: { userId: true },
+      });
       const managerUserIds = managerMembers.map((m) => m.userId);
 
       const [departments, managers] = await Promise.all([
@@ -838,53 +836,126 @@ export class HiringService {
       AUTO_PROVISION_ROLES.has(payload.previousRole) &&
       payload.role === USER_ROLES.MANAGER
     ) {
-      await runBypassingTenantContext(async () => {
-        const [account, link] = await Promise.all([
-          this.prisma.incruitinAccount.findUnique({
-            where: { organizationId: payload.organizationId },
-          }),
-          this.prisma.incruitinUserLink.findUnique({
-            where: {
-              organizationId_userId: {
-                organizationId: payload.organizationId,
-                userId: payload.userId,
+      try {
+        await runBypassingTenantContext(async () => {
+          const [account, link] = await Promise.all([
+            this.prisma.incruitinAccount.findUnique({
+              where: { organizationId: payload.organizationId },
+            }),
+            this.prisma.incruitinUserLink.findUnique({
+              where: {
+                organizationId_userId: {
+                  organizationId: payload.organizationId,
+                  userId: payload.userId,
+                },
               },
-            },
-          }),
-        ]);
-        if (
-          !account ||
-          account.status !== 'ACTIVE' ||
-          !link ||
-          link.status !== 'ACTIVE' ||
-          link.role === 'owner'
-        ) {
-          return;
-        }
-        await this.incruitinClient.updateUser(
-          account.incruitinAccountId,
-          link.incruitinUserId,
-          { role: 'staff' },
-        );
-        await this.prisma.incruitinUserLink.update({
-          where: { id: link.id },
-          data: { role: 'staff' },
+            }),
+          ]);
+          if (
+            !account ||
+            account.status !== 'ACTIVE' ||
+            !link ||
+            link.status !== 'ACTIVE' ||
+            link.role === 'owner'
+          ) {
+            return;
+          }
+          await this.incruitinClient.updateUser(
+            account.incruitinAccountId,
+            link.incruitinUserId,
+            { role: 'staff' },
+          );
+          await this.prisma.incruitinUserLink.update({
+            where: { id: link.id },
+            data: { role: 'staff' },
+          });
+          await this.recordAuditEvent(
+            payload.organizationId,
+            payload.actorUserId,
+            'hiring.access_downgraded',
+            'incruitin_user_link',
+            link.id,
+            `Downgraded Incruitin seat for user ${payload.userId} to staff after role change to MANAGER`,
+            { targetUserId: payload.userId, role: 'staff' },
+          );
         });
-        await this.recordAuditEvent(
-          payload.organizationId,
-          payload.actorUserId,
-          'hiring.access_downgraded',
-          'incruitin_user_link',
-          link.id,
-          `Downgraded Incruitin seat for user ${payload.userId} to staff after role change to MANAGER`,
-          { targetUserId: payload.userId, role: 'staff' },
-        );
-      }).catch((err: unknown) =>
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
         this.logger.error(
-          `Failed downgrading Incruitin seat for user ${payload.userId}: ${err instanceof Error ? err.message : String(err)}`,
-        ),
-      );
+          `Failed downgrading Incruitin seat for user ${payload.userId}: ${msg}`,
+        );
+        await runBypassingTenantContext(() =>
+          this.recordAuditEvent(
+            payload.organizationId,
+            payload.actorUserId,
+            'hiring.access_downgrade_failed',
+            'incruitin_user_link',
+            payload.userId,
+            `Failed downgrading Incruitin seat for user ${payload.userId} to staff (${msg}); will retry via outbox`,
+            { targetUserId: payload.userId, error: msg },
+          ),
+        );
+        throw err;
+      }
     }
+  }
+
+  /**
+   * Defense-in-depth reconciliation run by the daily scheduler: finds any
+   * non-owner ACTIVE IncruitinUserLink whose user is no longer an org Member
+   * or has been demoted to EMPLOYEE, and revokes their Incruitin seat.
+   */
+  async reconcileRevokedSeats(organizationId: string): Promise<number> {
+    return runBypassingTenantContext(async () => {
+      const [account, activeLinks, members] = await Promise.all([
+        this.prisma.incruitinAccount.findUnique({
+          where: { organizationId },
+        }),
+        this.prisma.incruitinUserLink.findMany({
+          where: {
+            organizationId,
+            status: 'ACTIVE',
+            role: { not: 'owner' },
+          },
+        }),
+        this.prisma.member.findMany({
+          where: { organizationId },
+          select: { userId: true, role: true },
+        }),
+      ]);
+
+      if (!account || account.status !== 'ACTIVE' || activeLinks.length === 0) {
+        return 0;
+      }
+
+      const memberRoleByUserId = new Map(
+        members.map((m) => [m.userId, m.role]),
+      );
+
+      let revoked = 0;
+      for (const link of activeLinks) {
+        const currentRole = memberRoleByUserId.get(link.userId);
+        if (!currentRole || currentRole === USER_ROLES.EMPLOYEE) {
+          const reason = !currentRole
+            ? 'daily reconciliation: user no longer an organization member'
+            : 'daily reconciliation: user role is EMPLOYEE';
+          try {
+            await this.revokeSeatForOrganizationMember(
+              organizationId,
+              link.userId,
+              'system',
+              reason,
+            );
+            revoked += 1;
+          } catch (err: unknown) {
+            this.logger.warn(
+              `Seat reconciliation failed for user ${link.userId} in org ${organizationId}: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+        }
+      }
+      return revoked;
+    });
   }
 
   private async revokeSeatForOrganizationMember(
@@ -893,59 +964,74 @@ export class HiringService {
     actorUserId: string,
     reason: string,
   ): Promise<void> {
-    await runBypassingTenantContext(async () => {
-      const [account, link] = await Promise.all([
-        this.prisma.incruitinAccount.findUnique({
-          where: { organizationId },
-        }),
-        this.prisma.incruitinUserLink.findUnique({
-          where: {
-            organizationId_userId: { organizationId, userId: targetUserId },
-          },
-        }),
-      ]);
-      if (!account || !link || link.status === 'REMOVED') {
-        return;
-      }
+    try {
+      await runBypassingTenantContext(async () => {
+        const [account, link] = await Promise.all([
+          this.prisma.incruitinAccount.findUnique({
+            where: { organizationId },
+          }),
+          this.prisma.incruitinUserLink.findUnique({
+            where: {
+              organizationId_userId: { organizationId, userId: targetUserId },
+            },
+          }),
+        ]);
+        if (!account || !link || link.status === 'REMOVED') {
+          return;
+        }
 
-      if (link.role === 'owner') {
-        this.logger.warn(
-          `Cannot auto-remove Incruitin Owner (${targetUserId}) on ${reason} in org ${organizationId}; HR must transfer ownership in Incruitin`,
+        if (link.role === 'owner') {
+          this.logger.warn(
+            `Cannot auto-remove Incruitin Owner (${targetUserId}) on ${reason} in org ${organizationId}; HR must transfer ownership in Incruitin`,
+          );
+          await this.recordAuditEvent(
+            organizationId,
+            actorUserId,
+            'hiring.owner_transfer_required',
+            'incruitin_user_link',
+            link.id,
+            `User ${targetUserId} is the Incruitin Owner and could not be auto-removed (${reason}); transfer ownership in Incruitin first`,
+            { targetUserId, reason },
+          );
+          return;
+        }
+
+        await this.incruitinClient.removeUser(
+          account.incruitinAccountId,
+          link.incruitinUserId,
         );
+        await this.prisma.incruitinUserLink.update({
+          where: { id: link.id },
+          data: { status: 'REMOVED' },
+        });
         await this.recordAuditEvent(
           organizationId,
           actorUserId,
-          'hiring.owner_transfer_required',
+          'hiring.access_revoked',
           'incruitin_user_link',
           link.id,
-          `User ${targetUserId} is the Incruitin Owner and could not be auto-removed (${reason}); transfer ownership in Incruitin first`,
+          `Auto-revoked Incruitin Hiring access for user ${targetUserId} (${reason})`,
           { targetUserId, reason },
         );
-        return;
-      }
-
-      await this.incruitinClient.removeUser(
-        account.incruitinAccountId,
-        link.incruitinUserId,
-      );
-      await this.prisma.incruitinUserLink.update({
-        where: { id: link.id },
-        data: { status: 'REMOVED' },
       });
-      await this.recordAuditEvent(
-        organizationId,
-        actorUserId,
-        'hiring.access_revoked',
-        'incruitin_user_link',
-        link.id,
-        `Auto-revoked Incruitin Hiring access for user ${targetUserId} (${reason})`,
-        { targetUserId, reason },
-      );
-    }).catch((err: unknown) =>
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
       this.logger.error(
-        `Failed auto-revoking Incruitin seat for user ${targetUserId}: ${err instanceof Error ? err.message : String(err)}`,
-      ),
-    );
+        `Failed auto-revoking Incruitin seat for user ${targetUserId}: ${msg}`,
+      );
+      await runBypassingTenantContext(() =>
+        this.recordAuditEvent(
+          organizationId,
+          actorUserId,
+          'hiring.access_revoke_failed',
+          'incruitin_user_link',
+          targetUserId,
+          `Failed auto-revoking Incruitin seat for user ${targetUserId} (${reason}): ${msg}; will retry via outbox`,
+          { targetUserId, reason, error: msg },
+        ),
+      );
+      throw err;
+    }
   }
 
   private async recordAuditEvent(
