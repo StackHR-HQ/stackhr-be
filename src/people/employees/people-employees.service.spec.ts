@@ -11,7 +11,10 @@ describe('PeopleEmployeesService', () => {
   let fake: ReturnType<typeof createInMemoryTenant>;
   let email: { send: jest.Mock };
   let service: PeopleEmployeesService;
-  let entitlements: { assertCanAddEmployees: jest.Mock };
+  let entitlements: {
+    assertCanAddEmployees: jest.Mock;
+    assertWithinEmployeeLimit: jest.Mock;
+  };
 
   beforeEach(() => {
     process.env.FRONTEND_URL = 'https://app.stackhr.test';
@@ -19,6 +22,7 @@ describe('PeopleEmployeesService', () => {
     email = { send: jest.fn().mockResolvedValue({ id: 'email_1' }) };
     entitlements = {
       assertCanAddEmployees: jest.fn().mockResolvedValue(undefined),
+      assertWithinEmployeeLimit: jest.fn().mockResolvedValue(undefined),
     };
     service = new PeopleEmployeesService(
       fake.tenant,
@@ -202,6 +206,8 @@ describe('PeopleEmployeesService', () => {
         employmentType: 'Full-time',
         employmentStatus: 'pending_invitation',
         startDate: '2026-10-01',
+        hireSource: null,
+        incruitinJobTitle: null,
       });
       await expect(service.listEmployees(adminUser())).resolves.toEqual([
         created,
@@ -245,6 +251,22 @@ describe('PeopleEmployeesService', () => {
           ) as unknown,
         }),
       );
+    });
+
+    it('blocks sending an invitation when the organization is over its plan employee limit', async () => {
+      fake.seed('employee', [employeeRow({ status: 'PENDING_INVITATION' })]);
+      entitlements.assertWithinEmployeeLimit.mockRejectedValueOnce(
+        new PlanUpgradeRequiredException('Over plan limit', {
+          feature: 'employees',
+          currentPlan: 'FREE',
+          requiredPlan: 'STARTER',
+        }),
+      );
+
+      await expect(
+        service.resendInvitation(adminUser(), 'emp_ada'),
+      ).rejects.toBeInstanceOf(PlanUpgradeRequiredException);
+      expect(email.send).not.toHaveBeenCalled();
     });
   });
 
@@ -434,6 +456,8 @@ describe('PeopleEmployeesService', () => {
           employmentType: 'Full-time',
           employmentStatus: 'active',
           startDate: '2026-01-05',
+          hireSource: null,
+          incruitinJobTitle: null,
         },
       ]);
     });
@@ -604,6 +628,8 @@ describe('PeopleEmployeesService', () => {
         employmentType: 'Full-time',
         employmentStatus: 'active',
         startDate: '2026-01-05',
+        hireSource: null,
+        incruitinJobTitle: null,
         workLocation: 'Lagos',
         pfaCode: null,
         pensionProvider: null,
@@ -668,6 +694,32 @@ describe('PeopleEmployeesService', () => {
             timestamp: '2026-09-10T08:30:00.000Z',
           },
         ],
+      });
+    });
+
+    it('exposes hireSource and incruitinJobTitle on list and profile responses', async () => {
+      fake.seed('employee', [
+        employeeRow({
+          id: 'emp_hired',
+          hireSource: 'INCRUITIN',
+          incruitinJobTitle: 'Quality Control Supervisor',
+        }),
+      ]);
+
+      const listed = await service.listEmployees(adminUser());
+      expect(listed).toEqual([
+        expect.objectContaining({
+          id: 'emp_hired',
+          hireSource: 'INCRUITIN',
+          incruitinJobTitle: 'Quality Control Supervisor',
+        }),
+      ]);
+
+      const detail = await service.getEmployee(adminUser(), 'emp_hired');
+      expect(detail).toMatchObject({
+        id: 'emp_hired',
+        hireSource: 'INCRUITIN',
+        incruitinJobTitle: 'Quality Control Supervisor',
       });
     });
   });

@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { OutboxService } from '../common/outbox/outbox.service';
 import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../../generated/prisma/client';
 import {
@@ -58,6 +59,7 @@ export class OrganizationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    private readonly outboxService: OutboxService,
   ) {}
 
   private async recordAuditEvent(data: {
@@ -318,6 +320,19 @@ export class OrganizationsService {
         role: dto.role,
       },
     });
+    await this.outboxService.createEvent({
+      organizationId,
+      eventType: 'organization.member.role_updated',
+      aggregateType: 'member',
+      aggregateId: member.id,
+      payload: {
+        organizationId,
+        userId: member.userId,
+        previousRole: member.role,
+        role: dto.role,
+        actorUserId: user.id,
+      },
+    });
     return updated;
   }
 
@@ -350,10 +365,40 @@ export class OrganizationsService {
         await tx.member.delete({
           where: { id: member.id },
         });
+        await this.outboxService.createEvent(
+          {
+            organizationId,
+            eventType: 'organization.member.removed',
+            aggregateType: 'member',
+            aggregateId: member.id,
+            payload: {
+              organizationId,
+              userId: member.userId,
+              actorUserId: user.id,
+            },
+          },
+          tx,
+        );
       });
     } else {
-      await this.prisma.tenantClient.member.delete({
-        where: { id: member.id },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.member.delete({
+          where: { id: member.id },
+        });
+        await this.outboxService.createEvent(
+          {
+            organizationId,
+            eventType: 'organization.member.removed',
+            aggregateType: 'member',
+            aggregateId: member.id,
+            payload: {
+              organizationId,
+              userId: member.userId,
+              actorUserId: user.id,
+            },
+          },
+          tx,
+        );
       });
     }
 

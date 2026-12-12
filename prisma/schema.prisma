@@ -29,7 +29,8 @@ model User {
   accounts           Account[]
   memberships        Member[]
   invitations        Invitation[]
-  organizationsOwned Organization[] @relation("OrganizationOwner")
+  organizationsOwned Organization[]      @relation("OrganizationOwner")
+  incruitinUserLinks IncruitinUserLink[]
 
   @@map("user")
 }
@@ -138,6 +139,8 @@ model Organization {
   corporateCards                CorporateCard[]
   subscription                  Subscription?
   billingInvoices               BillingInvoice[]
+  incruitinAccount              IncruitinAccount?
+  incruitinUserLinks            IncruitinUserLink[]
 
   @@index([ownerId])
   @@map("organization")
@@ -305,6 +308,10 @@ model Employee {
   invitationToken              String?               @unique
   invitationSentAt             DateTime?
   invitationAcceptedAt         DateTime?
+  hireSource                   String?
+  incruitinHireId              String?               @unique
+  incruitinCandidateId         String?
+  incruitinJobTitle            String?
   invitations                  Invitation[]
   leaveBalances                LeaveBalance[]
   leaveRequests                LeaveRequest[]
@@ -328,7 +335,7 @@ model Employee {
   @@unique([organizationId, email])
   @@index([organizationId, status])
   @@index([managerId])
-  @@index([organizationId, employeeNumber])
+  @@unique([organizationId, employeeNumber])
   @@map("employee")
 }
 
@@ -1092,4 +1099,88 @@ model BillingWebhookEvent {
 
   @@unique([provider, eventId])
   @@map("billing_webhook_event")
+}
+
+/// 1-to-1 link between a StackHR Organization and its isolated Incruitin hiring account.
+model IncruitinAccount {
+  id                 String       @id @default(dbgenerated("(uuidv7())::text"))
+  organizationId     String       @unique
+  incruitinAccountId String       @unique
+  status             String       @default("ACTIVE")
+  companyVerified    Boolean      @default(false)
+  careersPageUrl     String?
+  workEmailDomain    String?
+  lastOrgSyncedAt    DateTime?    @db.Timestamptz(3)
+  lastEventId        String?
+  enabledByUserId    String?
+  createdAt          DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime     @updatedAt @db.Timestamptz(3)
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("incruitin_account")
+}
+
+/// Maps a StackHR user to their role and user_id inside a client's Incruitin account.
+model IncruitinUserLink {
+  id              String       @id @default(dbgenerated("(uuidv7())::text"))
+  organizationId  String
+  userId          String
+  incruitinUserId String
+  role            String       @default("admin")
+  status          String       @default("ACTIVE")
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId, status])
+  @@map("incruitin_user_link")
+}
+
+/// Global deduplication and recruitment progress feed log for Incruitin events (webhooks + poller).
+model IncruitinWebhookEvent {
+  id                 String    @id @default(dbgenerated("(uuidv7())::text"))
+  eventId            String    @unique
+  eventType          String
+  incruitinAccountId String
+  organizationId     String?
+  subjectType        String?
+  subjectId          String?
+  sequence           Int?
+  occurredAt         DateTime  @db.Timestamptz(3)
+  receivedAt         DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt        DateTime? @db.Timestamptz(3)
+  claimedAt          DateTime? @db.Timestamptz(3)
+  attempts           Int       @default(0)
+  nextAttemptAt      DateTime? @db.Timestamptz(3)
+  status             String    @default("RECEIVED")
+  errorMessage       String?
+  payload            Json
+
+  @@index([organizationId, occurredAt])
+  @@index([organizationId, subjectType, subjectId, sequence])
+  @@index([status, nextAttemptAt])
+  @@index([status, claimedAt])
+  @@map("incruitin_webhook_event")
+}
+
+/// Pooler-safe distributed lease table for background schedulers (PgBouncer / Neon compatible).
+model SchedulerLease {
+  name        String   @id
+  holder      String
+  lockedUntil DateTime @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("scheduler_lease")
+}
+
+/// Persisted cursor for Incruitin's partner event feed so deploys and PM2 workers resume cleanly.
+model IncruitinFeedCursor {
+  id        String   @id @default("default")
+  cursor    String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("incruitin_feed_cursor")
 }

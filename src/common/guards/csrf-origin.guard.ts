@@ -13,6 +13,8 @@ const WEBHOOK_EXCLUSIONS = [
   '/v1/api/banking/webhook',
   '/billing/webhooks/bachs',
   '/v1/api/billing/webhooks/bachs',
+  '/hiring/webhooks/incruitin',
+  '/v1/api/hiring/webhooks/incruitin',
 ];
 
 /**

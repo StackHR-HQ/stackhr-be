@@ -371,4 +371,47 @@ describe('PeopleOrganizationService', () => {
       ).rejects.toMatchObject({ status: 409 });
     });
   });
+
+  describe('organization.structure.changed event emission', () => {
+    it('emits after tenant.run commits and does not emit when tenant.run rejects', async () => {
+      const order: string[] = [];
+      const emit = jest.fn(() => {
+        order.push('emit');
+      });
+      const wrappedTenant = {
+        run: jest.fn(
+          async (orgId: string, fn: Parameters<typeof fake.tenant.run>[1]) => {
+            const result = await fake.tenant.run(orgId, fn);
+            order.push('commit');
+            return result;
+          },
+        ),
+      };
+      const serviceWithEvents = new PeopleOrganizationService(
+        wrappedTenant as unknown as ConstructorParameters<
+          typeof PeopleOrganizationService
+        >[0],
+        { emit } as unknown as ConstructorParameters<
+          typeof PeopleOrganizationService
+        >[1],
+      );
+
+      await serviceWithEvents.createDepartment(adminUser(), {
+        name: 'Engineering',
+        headEmployeeId: null,
+        memberIds: [],
+      });
+
+      expect(order).toEqual(['commit', 'emit']);
+      expect(emit).toHaveBeenCalledWith('organization.structure.changed', {
+        organizationId: ORG_A,
+      });
+
+      emit.mockClear();
+      await expect(
+        serviceWithEvents.deleteDepartment(adminUser(), 'dep_missing'),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(emit).not.toHaveBeenCalled();
+    });
+  });
 });

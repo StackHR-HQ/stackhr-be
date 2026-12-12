@@ -116,6 +116,38 @@ export class EntitlementsService {
     );
   }
 
+  /**
+   * Ensures the organization is not currently over its employee seat limit
+   * (e.g. after an over-cap Incruitin pre-hire was recorded as PENDING_INVITATION)
+   * before allowing onboarding invitations to be sent.
+   */
+  async assertWithinEmployeeLimit(organizationId: string) {
+    const [effective, seatsUsed] = await Promise.all([
+      this.getEffective(organizationId),
+      this.prisma.employee.count({
+        where: { organizationId, status: { in: SEAT_HOLDING_STATUSES } },
+      }),
+    ]);
+
+    const limit =
+      effective.seatLimits.includedEmployees +
+      effective.seatLimits.maxOverageEmployees;
+    if (seatsUsed <= limit) return;
+
+    const requiredPlan = await this.smallestPlanFor(seatsUsed);
+    throw new PlanUpgradeRequiredException(
+      `Your organization currently has ${seatsUsed} employees, which exceeds your plan limit of ${limit}. Upgrade your plan or offboard an employee before sending onboarding invitations.`,
+      {
+        feature: 'employees',
+        currentPlan: effective.planCode,
+        requiredPlan,
+        limit,
+        remaining: 0,
+        requested: 0,
+      },
+    );
+  }
+
   private async smallestPlanFor(headcount: number): Promise<string> {
     const plans = await this.prisma.billingPlan.findMany({
       where: { isActive: true, selfServe: true },

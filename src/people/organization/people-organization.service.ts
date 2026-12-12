@@ -2,8 +2,10 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { AuthenticatedUser } from '../../auth/auth.types';
 import { requirePeopleOrganization } from '../common/people-access';
 import {
@@ -76,7 +78,10 @@ function toDepartment(
 
 @Injectable()
 export class PeopleOrganizationService {
-  constructor(private readonly tenant: TenantPrismaService) {}
+  constructor(
+    private readonly tenant: TenantPrismaService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {}
 
   listDepartments(user: AuthenticatedUser) {
     const organizationId = requirePeopleOrganization(user);
@@ -93,9 +98,9 @@ export class PeopleOrganizationService {
     });
   }
 
-  createDepartment(user: AuthenticatedUser, input: DepartmentDto) {
+  async createDepartment(user: AuthenticatedUser, input: DepartmentDto) {
     const organizationId = requirePeopleOrganization(user);
-    return this.tenant.run(organizationId, async (client) => {
+    const result = await this.tenant.run(organizationId, async (client) => {
       await assertValidDepartment(client, organizationId, input);
 
       const department = await client.department.create({
@@ -118,16 +123,20 @@ export class PeopleOrganizationService {
       });
       return toDepartment(department, input.memberIds);
     });
+    this.eventEmitter?.emit('organization.structure.changed', {
+      organizationId,
+    });
+    return result;
   }
 
   /** Renames and atomically replaces the head and the full membership. */
-  updateDepartment(
+  async updateDepartment(
     user: AuthenticatedUser,
     departmentId: string,
     input: DepartmentDto,
   ) {
     const organizationId = requirePeopleOrganization(user);
-    return this.tenant.run(organizationId, async (client) => {
+    const result = await this.tenant.run(organizationId, async (client) => {
       const existing = await client.department.findFirst({
         where: { id: departmentId, organizationId },
       });
@@ -170,11 +179,15 @@ export class PeopleOrganizationService {
       });
       return toDepartment(department, input.memberIds);
     });
+    this.eventEmitter?.emit('organization.structure.changed', {
+      organizationId,
+    });
+    return result;
   }
 
-  deleteDepartment(user: AuthenticatedUser, departmentId: string) {
+  async deleteDepartment(user: AuthenticatedUser, departmentId: string) {
     const organizationId = requirePeopleOrganization(user);
-    return this.tenant.run(organizationId, async (client) => {
+    await this.tenant.run(organizationId, async (client) => {
       const existing = await client.department.findFirst({
         where: { id: departmentId, organizationId },
       });
@@ -198,6 +211,9 @@ export class PeopleOrganizationService {
         movedInIds: [],
         movedOutIds: [],
       });
+    });
+    this.eventEmitter?.emit('organization.structure.changed', {
+      organizationId,
     });
   }
 
